@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #0A0F0D;
+  --color-surface: #111916;
+  --color-surfaceLight: #17231E;
+  --color-emeraldBrand: #10B981;
+  --color-emeraldDeep: #059669;
+  --color-emeraldGlow: rgba(16, 185, 129, 0.14);
+  --color-goldAccent: #EAB308;
+  --color-inkLight: #F3F7F5;
+  --color-inkMuted: #94A69E;
+
+  --shadow-glow: 0 0 28px -6px rgba(16, 185, 129, 0.25);
+  --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.45);
+}
+
+body {
+  background-color: #0A0F0D;
+  color: #F3F7F5;
+  -webkit-font-smoothing: antialiased;
+}
+
+html[dir="rtl"] body {
+  font-family: 'Cairo', sans-serif;
+}
+
+html[dir="ltr"] body {
+  font-family: 'Inter', sans-serif;
+}
+
+.view-panel {
+  animation: fadeSlide 0.25s ease-out;
+}
+
+@keyframes fadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pulse-rec {
+  animation: recRing 1.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+@keyframes recRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: #263830;
+  border-radius: 999px;
+}
