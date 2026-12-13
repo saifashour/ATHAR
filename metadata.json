@@ -1,0 +1,6 @@
+{
+  "name": "ATHAR | أثر",
+  "description": "محرك ذكي يحوّل الخبرة البشرية إلى خدمات مجتمعية تفاعلية وأثر متضاعف — Intelligent engine transforming human experience into interactive community services.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

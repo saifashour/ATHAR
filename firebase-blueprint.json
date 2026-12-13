@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "Experience": {
+      "title": "Experience",
+      "description": "Approved tacit knowledge extracted from a volunteer field interview",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "number" },
+        "lang": { "type": "string", "enum": ["ar", "en"] },
+        "contributorName": { "type": "string", "maxLength": 160 },
+        "field": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 160 },
+        "title": { "type": "string", "maxLength": 240 },
+        "domain": { "type": "string", "maxLength": 160 },
+        "transcript": { "type": "string", "maxLength": 20000 },
+        "facts": { "type": "object" },
+        "tacitKnowledge": { "type": "object" },
+        "qualityCheck": { "type": "object" }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "lang",
+        "contributorName",
+        "field",
+        "location",
+        "title",
+        "domain",
+        "transcript",
+        "facts",
+        "tacitKnowledge",
+        "qualityCheck"
+      ]
+    },
+    "Initiative": {
+      "title": "Initiative",
+      "description": "Playable interactive community service generated from an approved experience and grounded research",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending_review", "published"] },
+        "lang": { "type": "string", "enum": ["ar", "en"] },
+        "createdAt": { "type": "number" },
+        "publishedAt": { "type": "number" },
+        "sourceExperienceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceExperienceTitle": { "type": "string", "maxLength": 240 },
+        "contributorName": { "type": "string", "maxLength": 160 },
+        "experienceContext": { "type": "string", "maxLength": 4000 },
+        "researchSources": { "type": "array" },
+        "title": { "type": "string", "maxLength": 240 },
+        "targetAudience": { "type": "string", "maxLength": 300 },
+        "communityNeedAddressed": { "type": "string", "maxLength": 2000 },
+        "justification": { "type": "string", "maxLength": 3000 },
+        "components": { "type": "array" }
+      },
+      "required": [
+        "id",
+        "status",
+        "lang",
+        "createdAt",
+        "sourceExperienceId",
+        "sourceExperienceTitle",
+        "contributorName",
+        "experienceContext",
+        "researchSources",
+        "title",
+        "targetAudience",
+        "communityNeedAddressed",
+        "justification",
+        "components"
+      ]
+    },
+    "LearnerSession": {
+      "title": "LearnerSession",
+      "description": "Observed learner evaluation session and knowledge gap recorded from an interactive module",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "number" },
+        "initiativeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initiativeTitle": { "type": "string", "maxLength": 240 },
+        "category": {
+          "type": "string",
+          "enum": ["smart_lessons", "simulations", "practical_drills", "ai_mentorship", "assessments", "action_plans"]
+        },
+        "score": { "type": "number" },
+        "identifiedGap": { "type": "string", "maxLength": 1500 },
+        "refChainId": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "initiativeId",
+        "initiativeTitle",
+        "category",
+        "score",
+        "identifiedGap"
+      ]
+    },
+    "ImpactChain": {
+      "title": "ImpactChain",
+      "description": "Pass the Impact lineage link connecting a learner to a recipient",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "number" },
+        "initiativeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initiativeTitle": { "type": "string", "maxLength": 240 },
+        "fromLearner": { "type": "string", "maxLength": 160 },
+        "toRecipient": { "type": "string", "maxLength": 160 },
+        "recipientContext": { "type": "string", "maxLength": 1000 },
+        "brief": { "type": "string", "maxLength": 4000 },
+        "opened": { "type": "boolean" }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "initiativeId",
+        "initiativeTitle",
+        "fromLearner",
+        "toRecipient",
+        "recipientContext",
+        "brief",
+        "opened"
+      ]
+    },
+    "DiagnosticProbe": {
+      "title": "DiagnosticProbe",
+      "description": "Ephemeral probe document used only by Isolated Test Mode System Readiness Check",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "number" },
+        "probe": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "createdAt", "probe"]
+    }
+  },
+  "firestore": {
+    "/athar_prod_experiences/{experienceId}": {
+      "schema": { "$ref": "#/entities/Experience" },
+      "description": "Production approved human experiences"
+    },
+    "/athar_prod_initiatives/{initiativeId}": {
+      "schema": { "$ref": "#/entities/Initiative" },
+      "description": "Production digital initiatives (pending review and published)"
+    },
+    "/athar_prod_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LearnerSession" },
+      "description": "Production real learner sessions and observed knowledge gaps"
+    },
+    "/athar_prod_impactChains/{chainId}": {
+      "schema": { "$ref": "#/entities/ImpactChain" },
+      "description": "Production Pass-the-Impact transfer chains"
+    },
+    "/athar_test_experiences/{experienceId}": {
+      "schema": { "$ref": "#/entities/Experience" },
+      "description": "Isolated test mode approved human experiences"
+    },
+    "/athar_test_initiatives/{initiativeId}": {
+      "schema": { "$ref": "#/entities/Initiative" },
+      "description": "Isolated test mode digital initiatives"
+    },
+    "/athar_test_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LearnerSession" },
+      "description": "Isolated test mode learner sessions"
+    },
+    "/athar_test_impactChains/{chainId}": {
+      "schema": { "$ref": "#/entities/ImpactChain" },
+      "description": "Isolated test mode impact transfer chains"
+    },
+    "/athar_test_diagnostics/{diagId}": {
+      "schema": { "$ref": "#/entities/DiagnosticProbe" },
+      "description": "Isolated test mode diagnostic read/write/delete probe"
+    }
+  }
+}

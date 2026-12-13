@@ -1,0 +1,258 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLang(val) {
+      return val is string && val in ['ar', 'en'];
+    }
+
+    function isValidCategory(val) {
+      return val is string && val in [
+        'smart_lessons',
+        'simulations',
+        'practical_drills',
+        'ai_mentorship',
+        'assessments',
+        'action_plans'
+      ];
+    }
+
+    function isValidExperience(data, docId) {
+      return data.keys().hasAll([
+          'id', 'createdAt', 'lang', 'contributorName', 'field', 'location',
+          'title', 'domain', 'transcript', 'facts', 'tacitKnowledge', 'qualityCheck'
+        ])
+        && data.keys().hasOnly([
+          'id', 'createdAt', 'lang', 'contributorName', 'field', 'location',
+          'title', 'domain', 'transcript', 'facts', 'tacitKnowledge', 'qualityCheck'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.createdAt is number && data.createdAt > 0
+        && isValidLang(data.lang)
+        && data.contributorName is string && data.contributorName.size() >= 1 && data.contributorName.size() <= 160
+        && data.field is string && data.field.size() <= 160
+        && data.location is string && data.location.size() <= 160
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.domain is string && data.domain.size() <= 160
+        && data.transcript is string && data.transcript.size() <= 20000
+        && data.facts is map && data.facts.keys().size() <= 10
+        && data.tacitKnowledge is map && data.tacitKnowledge.keys().size() <= 10
+        && data.qualityCheck is map && data.qualityCheck.keys().size() <= 10;
+    }
+
+    function isValidInitiative(data, docId) {
+      return data.keys().hasAll([
+          'id', 'status', 'lang', 'createdAt', 'sourceExperienceId',
+          'sourceExperienceTitle', 'contributorName', 'experienceContext',
+          'researchSources', 'title', 'targetAudience', 'communityNeedAddressed',
+          'justification', 'components'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'lang', 'createdAt', 'publishedAt', 'sourceExperienceId',
+          'sourceExperienceTitle', 'contributorName', 'experienceContext',
+          'researchSources', 'title', 'targetAudience', 'communityNeedAddressed',
+          'justification', 'components'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.status is string && data.status in ['pending_review', 'published']
+        && isValidLang(data.lang)
+        && data.createdAt is number && data.createdAt > 0
+        && (!('publishedAt' in data) || (data.publishedAt is number && data.publishedAt > 0))
+        && isValidId(data.sourceExperienceId)
+        && data.sourceExperienceTitle is string && data.sourceExperienceTitle.size() <= 240
+        && data.contributorName is string && data.contributorName.size() <= 160
+        && data.experienceContext is string && data.experienceContext.size() <= 4000
+        && data.researchSources is list && data.researchSources.size() <= 20
+        && (data.researchSources.size() == 0 || data.researchSources[0] is map)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.targetAudience is string && data.targetAudience.size() <= 300
+        && data.communityNeedAddressed is string && data.communityNeedAddressed.size() <= 2000
+        && data.justification is string && data.justification.size() <= 3000
+        && data.components is list && data.components.size() >= 1 && data.components.size() <= 5
+        && data.components[0] is map;
+    }
+
+    function isValidSession(data, docId) {
+      return data.keys().hasAll([
+          'id', 'createdAt', 'initiativeId', 'initiativeTitle',
+          'category', 'score', 'identifiedGap'
+        ])
+        && data.keys().hasOnly([
+          'id', 'createdAt', 'initiativeId', 'initiativeTitle',
+          'category', 'score', 'identifiedGap', 'refChainId'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.createdAt is number && data.createdAt > 0
+        && isValidId(data.initiativeId)
+        && data.initiativeTitle is string && data.initiativeTitle.size() <= 240
+        && isValidCategory(data.category)
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.identifiedGap is string && data.identifiedGap.size() <= 1500
+        && (!('refChainId' in data) || data.refChainId == null || isValidId(data.refChainId));
+    }
+
+    function isValidImpactChain(data, docId) {
+      return data.keys().hasAll([
+          'id', 'createdAt', 'initiativeId', 'initiativeTitle',
+          'fromLearner', 'toRecipient', 'recipientContext', 'brief', 'opened'
+        ])
+        && data.keys().hasOnly([
+          'id', 'createdAt', 'initiativeId', 'initiativeTitle',
+          'fromLearner', 'toRecipient', 'recipientContext', 'brief', 'opened'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.createdAt is number && data.createdAt > 0
+        && isValidId(data.initiativeId)
+        && data.initiativeTitle is string && data.initiativeTitle.size() <= 240
+        && data.fromLearner is string && data.fromLearner.size() >= 1 && data.fromLearner.size() <= 160
+        && data.toRecipient is string && data.toRecipient.size() >= 1 && data.toRecipient.size() <= 160
+        && data.recipientContext is string && data.recipientContext.size() >= 1 && data.recipientContext.size() <= 1000
+        && data.brief is string && data.brief.size() >= 1 && data.brief.size() <= 4000
+        && data.opened is bool;
+    }
+
+    function isValidDiagnostic(data, docId) {
+      return data.keys().hasAll(['id', 'createdAt', 'probe'])
+        && data.keys().hasOnly(['id', 'createdAt', 'probe'])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.createdAt is number && data.createdAt > 0
+        && data.probe is string && data.probe.size() >= 1 && data.probe.size() <= 64;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // =========================================================================
+    // PRODUCTION COLLECTIONS (Zero fake data; immutable production protection)
+    // =========================================================================
+    match /athar_prod_experiences/{experienceId} {
+      allow get: if isValidId(experienceId);
+      allow list: if request.query.limit <= 100 && resource.data.createdAt > 0;
+      allow create: if isValidId(experienceId) && isValidExperience(incoming(), experienceId);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /athar_prod_initiatives/{initiativeId} {
+      allow get: if isValidId(initiativeId);
+      allow list: if request.query.limit <= 100 && resource.data.status in ['pending_review', 'published'];
+      allow create: if isValidId(initiativeId)
+        && isValidInitiative(incoming(), initiativeId)
+        && incoming().status == 'pending_review';
+      allow update: if isValidId(initiativeId)
+        && isValidInitiative(incoming(), initiativeId)
+        && existing().status == 'pending_review'
+        && incoming().status == 'published'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'publishedAt'])
+        && incoming().createdAt == existing().createdAt
+        && incoming().sourceExperienceId == existing().sourceExperienceId;
+      allow delete: if false;
+    }
+
+    match /athar_prod_sessions/{sessionId} {
+      allow get: if isValidId(sessionId);
+      allow list: if request.query.limit <= 100 && resource.data.createdAt > 0;
+      allow create: if isValidId(sessionId) && isValidSession(incoming(), sessionId);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /athar_prod_impactChains/{chainId} {
+      allow get: if isValidId(chainId);
+      allow list: if request.query.limit <= 100 && resource.data.createdAt > 0;
+      allow create: if isValidId(chainId)
+        && isValidImpactChain(incoming(), chainId)
+        && incoming().opened == false;
+      allow update: if isValidId(chainId)
+        && isValidImpactChain(incoming(), chainId)
+        && existing().opened == false
+        && incoming().opened == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['opened'])
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // ISOLATED TEST COLLECTIONS (Strict isolation + safe wipe for volunteers)
+    // =========================================================================
+    match /athar_test_experiences/{experienceId} {
+      allow get: if isValidId(experienceId);
+      allow list: if request.query.limit <= 100 && resource.data.createdAt > 0;
+      allow create: if isValidId(experienceId) && isValidExperience(incoming(), experienceId);
+      allow update: if false;
+      allow delete: if isValidId(experienceId);
+    }
+
+    match /athar_test_initiatives/{initiativeId} {
+      allow get: if isValidId(initiativeId);
+      allow list: if request.query.limit <= 100 && resource.data.status in ['pending_review', 'published'];
+      allow create: if isValidId(initiativeId)
+        && isValidInitiative(incoming(), initiativeId)
+        && incoming().status == 'pending_review';
+      allow update: if isValidId(initiativeId)
+        && isValidInitiative(incoming(), initiativeId)
+        && existing().status == 'pending_review'
+        && incoming().status == 'published'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'publishedAt'])
+        && incoming().createdAt == existing().createdAt
+        && incoming().sourceExperienceId == existing().sourceExperienceId;
+      allow delete: if isValidId(initiativeId);
+    }
+
+    match /athar_test_sessions/{sessionId} {
+      allow get: if isValidId(sessionId);
+      allow list: if request.query.limit <= 100 && resource.data.createdAt > 0;
+      allow create: if isValidId(sessionId) && isValidSession(incoming(), sessionId);
+      allow update: if false;
+      allow delete: if isValidId(sessionId);
+    }
+
+    match /athar_test_impactChains/{chainId} {
+      allow get: if isValidId(chainId);
+      allow list: if request.query.limit <= 100 && resource.data.createdAt > 0;
+      allow create: if isValidId(chainId)
+        && isValidImpactChain(incoming(), chainId)
+        && incoming().opened == false;
+      allow update: if isValidId(chainId)
+        && isValidImpactChain(incoming(), chainId)
+        && existing().opened == false
+        && incoming().opened == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['opened'])
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(chainId);
+    }
+
+    match /athar_test_diagnostics/{diagId} {
+      allow get: if isValidId(diagId);
+      allow list: if false;
+      allow create: if isValidId(diagId) && isValidDiagnostic(incoming(), diagId);
+      allow update: if false;
+      allow delete: if isValidId(diagId);
+    }
+  }
+}
