@@ -336,7 +336,17 @@ app.post('/api/gemini/adaptive-plan', async (req, res) => {
       if(now-adaptiveWindow>60000){adaptiveWindow=now;adaptiveRequests=0;}
       if(adaptiveRequests>=3){res.status(429).json({error:'Adaptive plans are busy. Try again shortly.'});return;}
       adaptiveRequests++;
-      pending=buildAdaptivePlan(content,lang).then(plan=>validatePlan(plan,init.components.length));
+      pending=(async()=>{
+        let failure='';
+        for(let attempt=0;attempt<2;attempt++){
+          let plan:unknown;
+          try { plan=await buildAdaptivePlan(content,lang,failure || undefined); }
+          catch(err){ if(!(err instanceof SyntaxError))throw err; failure='Malformed JSON'; continue; }
+          try {return validatePlan(plan,init.components.length);}
+          catch(err){failure=err instanceof Error?err.message:'Invalid adaptive blueprint';console.warn('[adaptive] validation rejected:',failure);}
+        }
+        throw Object.assign(new Error('Could not prepare a validated learning journey. '+failure),{statusCode:502});
+      })();
       adaptiveCache.set(key,pending);
       const current=pending;
       void current.catch(()=>{if(adaptiveCache.get(key)===current)adaptiveCache.delete(key);});

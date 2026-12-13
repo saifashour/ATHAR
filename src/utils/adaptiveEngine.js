@@ -1,7 +1,10 @@
 export function validatePlan(plan, count) {
   const str=(v,n=2000)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
   const check=q=>q&&str(q.prompt,800)&&Array.isArray(q.options)&&q.options.length===3&&q.options.every(x=>str(x,400))&&new Set(q.options).size===3&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<3;
-  if(!plan||!str(plan.title,240)||!str(plan.intro,800)||!Array.isArray(plan.units)||plan.units.length<3||plan.units.length>5||!Array.isArray(plan.profile)||plan.profile.length<2||plan.profile.length>4)throw Error("Invalid adaptive plan.");
+  if(!plan||typeof plan!=='object')throw Error("Plan must be an object.");
+  if(!str(plan.title,240)||!str(plan.intro,800))throw Error("Missing or overlong title/intro.");
+  if(!Array.isArray(plan.units)||plan.units.length<3||plan.units.length>5)throw Error("Plan must have 3–5 units.");
+  if(!Array.isArray(plan.profile)||plan.profile.length<2||plan.profile.length>4)throw Error("Plan must have 2–4 profiling questions.");
   const ids=new Set();
   for(const u of plan.units){
     if(!u||!str(u.id,40)||!/^[a-zA-Z0-9_-]+$/.test(u.id)||['__proto__','constructor','prototype'].includes(u.id)||ids.has(u.id)||!Number.isInteger(u.sourceIndex)||u.sourceIndex<0||u.sourceIndex>=count||!str(u.title,160)||!str(u.goal,300)||!Array.isArray(u.cards)||u.cards.length<1||u.cards.length>3||!u.cards.every(c=>c&&str(c.title,160)&&str(c.text,600))||!check(u.before)||!check(u.decision)||!check(u.after)||u.before.prompt.trim()===u.after.prompt.trim()||!str(u.remedy,700)||!str(u.action,500)||!Array.isArray(u.feedback)||u.feedback.length!==3||!u.feedback.every(x=>str(x,500)))throw Error("Invalid adaptive learning unit.");
