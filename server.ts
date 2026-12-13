@@ -4,6 +4,7 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { initiativeTextFields } from './src/utils/initiativeTranslation.ts';
+import { validatePlan } from './src/utils/adaptiveEngine.js';
 import type { Initiative } from './src/types.ts';
 import { fileURLToPath } from 'node:url';
 import {
@@ -28,6 +29,7 @@ import {
   runGeminiDiagnostics,
   runMentorChat,
   translateInitiativeFields,
+  buildAdaptivePlan,
 } from './server/gemini.ts';
 import type { AudioClipInput } from './server/gemini.ts';
 
@@ -298,6 +300,52 @@ function decodeFirestoreValue(value: any): any {
   if (value.mapValue) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([k,v]) => [k, decodeFirestoreValue(v)]));
   return undefined;
 }
+// Reusable, quota-bounded blueprint. No learner answers or identity sent to Gemini.
+const adaptiveCache = new Map<string, Promise<any>>();
+let adaptiveWindow = 0;
+let adaptiveRequests = 0;
+app.post('/api/gemini/adaptive-plan', async (req, res) => {
+  if (!checkPublicRateLimit(req, res)) return;
+  try {
+    const { id, lang } = req.body || {};
+    const testMode = req.body?.testMode === true;
+    const volunteer = verifySessionToken(extractBearerToken(req));
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || (lang !== 'ar' && lang !== 'en')) {
+      res.status(400).json({error:'Invalid initiative or language.'}); return;
+    }
+    if (testMode && !volunteer) { res.status(403).json({error:'Team authentication required.'}); return; }
+    const cfg = JSON.parse(readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8'));
+    const collection = testMode ? 'athar_test_initiatives' : 'athar_prod_initiatives';
+    const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(cfg.projectId) +
+      '/databases/' + encodeURIComponent(cfg.firestoreDatabaseId) + '/documents/' + collection + '/' +
+      encodeURIComponent(id) + '?key=' + encodeURIComponent(cfg.apiKey);
+    const remote = await fetch(url, {signal: AbortSignal.timeout(12000)});
+    if (!remote.ok) {res.status(503).json({error:'Unable to load initiative.'}); return;}
+    const doc = await remote.json() as {fields?:Record<string,unknown>};
+    const init = decodeFirestoreValue({mapValue:{fields:doc.fields || {}}}) as Initiative;
+    if (!init || init.id !== id || (init.status !== 'published' && !volunteer) || !Array.isArray(init.components) || !init.components.length) {
+      res.status(404).json({error:'Initiative unavailable.'}); return;
+    }
+    const content = {title:init.title, targetAudience:init.targetAudience, communityNeedAddressed:init.communityNeedAddressed, components:init.components};
+    const serialized = JSON.stringify(content);
+    if(serialized.length > 65000) {res.status(400).json({error:'Initiative exceeds size limit.'}); return;}
+    const key = createHash('sha256').update(JSON.stringify([testMode,id,lang,content])).digest('hex');
+    let pending = adaptiveCache.get(key);
+    if (!pending) {
+      const now=Date.now();
+      if(now-adaptiveWindow>60000){adaptiveWindow=now;adaptiveRequests=0;}
+      if(adaptiveRequests>=3){res.status(429).json({error:'Adaptive plans are busy. Try again shortly.'});return;}
+      adaptiveRequests++;
+      pending=buildAdaptivePlan(content,lang).then(plan=>validatePlan(plan,init.components.length));
+      adaptiveCache.set(key,pending);
+      const current=pending;
+      void current.catch(()=>{if(adaptiveCache.get(key)===current)adaptiveCache.delete(key);});
+      if(adaptiveCache.size>32){const oldest=adaptiveCache.keys().next().value;if(oldest!==undefined)adaptiveCache.delete(oldest);}
+    }
+    res.json({plan:await pending});
+  } catch(err) {sendApiError(res,err,'Adaptive plan unavailable. Original initiative remains available.');}
+});
+
 app.post('/api/gemini/translate-initiative', async (req, res) => {
   if (!checkPublicRateLimit(req, res)) return;
   try {

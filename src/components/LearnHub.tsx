@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AdaptiveJourney } from './AdaptiveJourney.tsx';
 import { i18n, type I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
 import type { Initiative, Lang, LearnerSession, MentorMessage } from '../types.ts';
@@ -79,6 +80,7 @@ export function LearnHub({
   onSwitchToObservatory,
   onToast,
 }: LearnHubProps) {
+  const [classic, setClassic] = useState(false);
   const [selectedVersion, setSelectedVersion] = useState<{id: string; lang: Lang} | null>(null);
   const originalInit = initiatives.find(i => i.id === activeInitiativeId) || null;
   const lang = originalInit && selectedVersion?.id === originalInit.id ? selectedVersion.lang : siteLang;
@@ -95,6 +97,7 @@ export function LearnHub({
 
   // One canonical initiative; the two language editions are presentation only.
   const openVersion = (init: Initiative, version: Lang) => {
+    setClassic(false);
     setSelectedVersion({id: init.id, lang: version});
     onOpenPlayer(init.id);
   };
@@ -246,6 +249,8 @@ export function LearnHub({
     }
   };
 
+  if (originalInit && !classic) return <AdaptiveJourney key={originalInit.id + ':' + lang + ':' + testMode} initiative={originalInit} lang={lang} token={authToken} testMode={testMode} refChainId={activeRefChainId} onSave={onSaveSession} onBack={() => {setSelectedVersion(null);onClosePlayer();}} onClassic={() => setClassic(true)} onPass={() => onOpenPassImpact(lang, activeInit || originalInit)} />;
+
   if (activeInit) {
     const comps = activeInit.components || [];
     const activeComp = comps[activeCompIdx];
@@ -271,6 +276,7 @@ export function LearnHub({
           </button>
         </div>
 
+        <button type="button" onClick={() => setClassic(false)} className="px-4 py-2 rounded-xl border border-emeraldBrand/30 text-emeraldBrand text-xs font-bold">{isAr ? 'العودة للتجربة الشخصية' : 'Return to personalized journey'}</button>
         <div className="flex flex-wrap items-center gap-2" aria-label={isAr ? 'لغة المبادرة' : 'Initiative language'}>
           {(['ar', 'en'] as const).map(version => (
             <button key={version} type="button" lang={version} dir={version === 'ar' ? 'rtl' : 'ltr'}

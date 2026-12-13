@@ -63,6 +63,7 @@ function AtharWorkspace() {
   const [diagRunning, setDiagRunning] = useState(false);
   const [diagResults, setDiagResults] = useState<DiagnosticCheckItem[]>([]);
   const [passModalOpen, setPassModalOpen] = useState(false);
+  const [passEdition, setPassEdition] = useState<{lang: Lang; initiative: Initiative} | null>(null);
   const [wipeModalOpen, setWipeModalOpen] = useState(false);
   const [wiping, setWiping] = useState(false);
 
@@ -535,7 +536,7 @@ function AtharWorkspace() {
             activeRefChainId={activeRefChainId}
             onOpenPlayer={handleOpenPlayer}
             onClosePlayer={handleClosePlayer}
-            onOpenPassImpact={() => setPassModalOpen(true)}
+            onOpenPassImpact={(editionLang, initiative) => { setPassEdition({lang: editionLang, initiative}); setPassModalOpen(true); }}
             onSaveSession={async (sess) => {
               await saveLearnerSession(sess, testMode);
             }}
@@ -584,10 +585,10 @@ function AtharWorkspace() {
 
       <PassImpactModal
         open={passModalOpen}
-        lang={lang}
-        t={t}
-        initiative={activeInitiative}
-        onClose={() => setPassModalOpen(false)}
+        lang={passEdition?.lang || lang}
+        t={i18n[passEdition?.lang || lang]}
+        initiative={passEdition?.initiative || activeInitiative}
+        onClose={() => { setPassModalOpen(false); setPassEdition(null); }}
         onSaveChain={async (chain) => {
           await saveImpactChain(chain, testMode);
         }}

@@ -153,6 +153,10 @@ export const atharApi = {
     });
   },
 
+  adaptivePlan(id: string, lang: Lang, testMode: boolean, token: string | null) {
+    return apiFetch<{plan: any}>('/api/gemini/adaptive-plan', {method:'POST', token, body:{id,lang,testMode}});
+  },
+
   translateInitiative(id: string, lang: Lang, testMode: boolean, token: string | null) {
     return apiFetch<{ fields: string[] }>('/api/gemini/translate-initiative', {
       method: 'POST', token, body: { id, lang, testMode },
