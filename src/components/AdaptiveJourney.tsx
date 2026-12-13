@@ -15,7 +15,7 @@ const secondary = 'px-4 py-2 rounded-xl border border-emeraldBrand/30 text-inkLi
 async function loadPlan(p:Props):Promise<Plan> {
   const i=p.initiative;
   const signature=JSON.stringify([i.id,p.lang,p.testMode,i.title,i.communityNeedAddressed,i.components]);
-  const storageKey='athar-adaptive-v1:'+i.id+':'+p.lang;
+  const storageKey='athar-adaptive-v2:'+i.id+':'+p.lang;
   const publicPlan=!p.testMode&&i.status==='published';
   const remember=(raw:unknown)=>{
     const plan=validatePlan(raw,i.components.length) as Plan;
@@ -70,6 +70,7 @@ export function AdaptiveJourney(p:Props){
       setSave('saved');
     }catch{setSave('failed')}
   };
+  useEffect(()=>{if(phase==='result'&&save==='idle')void complete();},[phase,save]);
   const chooseProfile=(choice:number)=>{
     if(!plan)return;
     const next=[...picks,choice];setPicks(next);

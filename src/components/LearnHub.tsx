@@ -103,14 +103,14 @@ export function LearnHub({
   };
 
   useEffect(() => {
-    if (!originalInit || !translationKey) return;
+    if (!classic || !originalInit || !translationKey) return;
     let cancelled = false;
     setTranslationError(null);
     getInitiativeTranslation(originalInit, lang, testMode, authToken)
       .then(fields => { if (!cancelled) setTranslation({key: translationKey, fields}); })
       .catch(err => { if (!cancelled) setTranslationError({key: translationKey, text: err instanceof Error ? err.message : 'Translation failed'}); });
     return () => { cancelled = true; };
-  }, [translationKey, translationRetry, authToken]);
+  }, [classic, translationKey, translationRetry, authToken]);
 
   // Warm at most three alternate editions per list visit, sequentially.
   // Opening any remaining card translates on demand; cached editions never repeat an API call.
@@ -152,6 +152,7 @@ export function LearnHub({
   const [evalError, setEvalError] = useState<string | null>(null);
 
   useEffect(() => {
+    setClassic(false);
     setActiveCompIdx(0);
     setSelectedChoiceIdx(null);
     setMentorHistory([]);

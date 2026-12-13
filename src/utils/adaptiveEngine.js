@@ -1,10 +1,10 @@
 export function validatePlan(plan, count) {
   const str=(v,n=2000)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
   const check=q=>q&&str(q.prompt,800)&&Array.isArray(q.options)&&q.options.length===3&&q.options.every(x=>str(x,400))&&new Set(q.options).size===3&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<3;
-  if(!plan||!str(plan.title,240)||!str(plan.intro,800)||!Array.isArray(plan.units)||plan.units.length<2||plan.units.length>5||!Array.isArray(plan.profile)||plan.profile.length<2||plan.profile.length>4)throw Error("Invalid adaptive plan.");
+  if(!plan||!str(plan.title,240)||!str(plan.intro,800)||!Array.isArray(plan.units)||plan.units.length<3||plan.units.length>5||!Array.isArray(plan.profile)||plan.profile.length<2||plan.profile.length>4)throw Error("Invalid adaptive plan.");
   const ids=new Set();
   for(const u of plan.units){
-    if(!u||!str(u.id,40)||ids.has(u.id)||!Number.isInteger(u.sourceIndex)||u.sourceIndex<0||u.sourceIndex>=count||!str(u.title,160)||!str(u.goal,300)||!Array.isArray(u.cards)||u.cards.length<1||u.cards.length>3||!u.cards.every(c=>c&&str(c.title,160)&&str(c.text,600))||!check(u.before)||!check(u.decision)||!check(u.after)||u.before.prompt.trim()===u.after.prompt.trim()||!str(u.remedy,700)||!str(u.action,500)||!Array.isArray(u.feedback)||u.feedback.length!==3||!u.feedback.every(x=>str(x,500)))throw Error("Invalid adaptive learning unit.");
+    if(!u||!str(u.id,40)||!/^[a-zA-Z0-9_-]+$/.test(u.id)||['__proto__','constructor','prototype'].includes(u.id)||ids.has(u.id)||!Number.isInteger(u.sourceIndex)||u.sourceIndex<0||u.sourceIndex>=count||!str(u.title,160)||!str(u.goal,300)||!Array.isArray(u.cards)||u.cards.length<1||u.cards.length>3||!u.cards.every(c=>c&&str(c.title,160)&&str(c.text,600))||!check(u.before)||!check(u.decision)||!check(u.after)||u.before.prompt.trim()===u.after.prompt.trim()||!str(u.remedy,700)||!str(u.action,500)||!Array.isArray(u.feedback)||u.feedback.length!==3||!u.feedback.every(x=>str(x,500)))throw Error("Invalid adaptive learning unit.");
     ids.add(u.id);
     if(u.lab){
       const l=u.lab;
@@ -14,13 +14,16 @@ export function validatePlan(plan, count) {
   for(const q of plan.profile){
     if(!q||!str(q.prompt,400)||!Array.isArray(q.options)||q.options.length<2||q.options.length>5||!q.options.every(o=>o&&str(o.label,240)&&Array.isArray(o.units)&&o.units.length>0&&o.units.every(id=>ids.has(id))))throw Error("Invalid profiling question.");
   }
+  const combinations=plan.profile.reduce((acc,q)=>acc.flatMap(p=>q.options.map((_,i)=>[...p,i])),[[]]);
+  const routes=new Set(combinations.map(p=>selectUnits(plan,p).slice().sort().join(',')));
+  if(routes.size<2)throw Error('Profiling does not produce distinct learning routes.');
   return plan;
 }
 
 export function selectUnits(plan, picks) {
   const weights=new Map(plan.units.map(u=>[u.id,0]));
   plan.profile.forEach((q,i)=>{const selected=q.options[picks[i]];if(selected)for(const id of new Set(selected.units))weights.set(id,(weights.get(id)||0)+1);});
-  return [...plan.units].sort((a,b)=>(weights.get(b.id)||0)-(weights.get(a.id)||0)).slice(0,Math.min(3,plan.units.length)).map(u=>u.id);
+  return [...plan.units].sort((a,b)=>(weights.get(b.id)||0)-(weights.get(a.id)||0)).slice(0,Math.min(3,plan.units.length-1)).map(u=>u.id);
 }
 
 export function prioritize(units, before) {
