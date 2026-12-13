@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
 import type { Experience, Initiative, Lang, ResearchSource } from '../types.ts';
-import { buildTrackedInitiativeUrl, getCategoryLabel } from '../utils/atharLogic.ts';
+import { buildTrackedInitiativeUrl, getCategoryLabel, deduplicateSources } from '../utils/atharLogic.ts';
 
 interface InitiativeLabProps {
   lang: Lang;
@@ -44,6 +44,39 @@ export function InitiativeLab({
     sources: ResearchSource[];
   } | null>(null);
 
+  const [manualMode, setManualMode] = useState(false);
+  const [manualEvidence, setManualEvidence] = useState('');
+  const [manualLinks, setManualLinks] = useState('');
+  const [manualError, setManualError] = useState('');
+  const [manualOrigin, setManualOrigin] = useState(false);
+  const openManual = (exp: Experience) => {
+    setActiveExp(exp);
+    setResearchError(null);
+    setResearchResult(null);
+    setGenError(null);
+    setGeneratedInitId(null);
+    setManualMode(true);
+    setManualEvidence('');
+    setManualLinks('');
+    setManualError('');
+  };
+  const acceptManualResearch = () => {
+    const lines = manualLinks.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const sources = deduplicateSources(lines.map(line => {
+      const i = line.indexOf('|');
+      return i > 0 ? { title: line.slice(0, i).trim(), uri: line.slice(i+1).trim() } : {title:'',uri:''};
+    }));
+    if (manualEvidence.trim().length < 30 || !sources.length || sources.length !== lines.length || sources.length > 10) {
+      setManualError(isAr ? 'أدخل خلاصة من 30 حرفاً على الأقل و1–10 مصادر صحيحة، كل سطر: عنوان | رابط' : 'Enter at least 30 characters of evidence and 1–10 distinct valid sources, one title | URL per line.');
+      return;
+    }
+    const prefix = isAr ? 'أدلة راجعها الفريق يدوياً، دون بحث Google التلقائي. لا تختلق مصادر أو نتائج أو أرقاماً.' : 'Evidence manually reviewed by the team, not automated Google Search. Do not invent sources, outcomes or statistics.';
+    setResearchResult({ summary: prefix + '\n\n' + manualEvidence.trim() + '\n\n' + sources.map(s=>s.title+': '+s.uri).join('\n'), sources });
+    setManualOrigin(true);
+    setManualMode(false);
+    setManualError('');
+  };
+
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [generatedInitId, setGeneratedInitId] = useState<string | null>(null);
@@ -51,6 +84,8 @@ export function InitiativeLab({
 
   const runResearch = async (exp: Experience) => {
     setActiveExp(exp);
+    setManualMode(false);
+    setManualOrigin(false);
     setResearchLoading(true);
     setResearchError(null);
     setResearchResult(null);
@@ -68,6 +103,10 @@ export function InitiativeLab({
         experience: exp,
         otherExperiencesSummary: otherExps,
       });
+      if (!res.sources?.length || !res.summary?.trim()) {
+        setResearchError(isAr ? 'لم يُرجع البحث مصادر قابلة للتحقق. استخدم أدلة الفريق.' : 'No verifiable sources returned. Use team-supplied evidence.');
+        return;
+      }
       setResearchResult(res);
     } catch (err) {
       const msg =
@@ -93,7 +132,7 @@ export function InitiativeLab({
   }
 
   const handleGenerateInitiative = async () => {
-    if (!activeExp || !researchResult) return;
+    if (!activeExp || !researchResult || !researchResult.sources.length || generating) return;
     setGenerating(true);
     setGenError(null);
     setGeneratedInitId(null);
@@ -121,7 +160,7 @@ export function InitiativeLab({
         title: built.title,
         targetAudience: built.targetAudience,
         communityNeedAddressed: built.communityNeedAddressed,
-        justification: built.justification,
+        justification: (manualOrigin ? (isAr ? 'مصادر البحث جمعها الفريق يدوياً. ' : 'Research sources manually collected by the team. ') : '') + built.justification,
         components: (built.components || []).slice(0, 5),
       };
 
@@ -210,7 +249,7 @@ export function InitiativeLab({
                 </div>
                 <button
                   type="button"
-                  disabled={researchLoading}
+                  disabled={researchLoading || generating}
                   onClick={() => void runResearch(e)}
                   className="w-full py-2.5 rounded-xl bg-emeraldBrand/15 hover:bg-emeraldBrand text-emeraldBrand hover:text-obsidian disabled:opacity-60 font-bold text-xs transition-all"
                 >
@@ -218,14 +257,34 @@ export function InitiativeLab({
                     ? 'تشغيل البحث الموثّق وبناء المبادرة ←'
                     : 'Run Grounded Research & Build →'}
                 </button>
+                <button type="button" disabled={researchLoading || generating} onClick={() => openManual(e)}
+                  className="w-full py-2 rounded-xl border border-emeraldBrand/30 text-emeraldBrand text-xs font-bold disabled:opacity-60">
+                  {isAr ? 'إدخال مصادر بحث يدوية' : 'Use manually reviewed sources'}
+                </button>
               </div>
             ))}
           </div>
         )}
       </div>
 
+      {manualMode && activeExp && (
+        <div className="bg-surface rounded-3xl p-5 sm:p-8 border border-emeraldBrand/25 space-y-4">
+          <h3 className="text-lg font-extrabold text-inkLight">{isAr ? 'أدلة مجتمعية من الفريق' : 'Team-supplied evidence'}</h3>
+          <p className="text-sm text-inkMuted">{activeExp.title}</p>
+          <p className="text-xs text-inkMuted">{isAr ? 'أدخل خلاصة الأدلة التي راجعتموها فعلياً وروابطها. سيبني Gemini المبادرة من الخبرة وهذه الأدلة دون ادعاء إجراء بحث تلقائي.' : 'Enter evidence your team has actually reviewed and its links. Gemini will build the initiative without claiming automated research.'}</p>
+          <label className="block text-sm text-inkLight">{isAr ? 'خلاصة الأدلة والاحتياج المجتمعي' : 'Evidence and community need'}
+            <textarea value={manualEvidence} onChange={e=>setManualEvidence(e.target.value)} rows={5} maxLength={6000} className="mt-2 w-full rounded-xl p-3 bg-obsidian border border-emeraldBrand/20 text-sm" />
+          </label>
+          <label className="block text-sm text-inkLight">{isAr ? 'المصادر: كل سطر عنوان | رابط' : 'Sources: title | URL per line'}
+            <textarea value={manualLinks} onChange={e=>setManualLinks(e.target.value)} rows={4} maxLength={10000} className="mt-2 w-full rounded-xl p-3 bg-obsidian border border-emeraldBrand/20 text-sm" />
+          </label>
+          {manualError && <p className="text-sm text-red-400">{manualError}</p>}
+          <button type="button" onClick={acceptManualResearch} className="w-full py-3 rounded-xl bg-emeraldBrand text-obsidian font-extrabold text-sm">{isAr ? 'اعتماد أدلة الفريق والمتابعة' : 'Accept team evidence and continue'}</button>
+        </div>
+      )}
+
       {/* STEP B: Grounded Community Research Output */}
-      {(researchLoading || researchResult || researchError) && activeExp && (
+      {!manualMode && (researchLoading || researchResult || researchError) && activeExp && (
         <div className="bg-surface rounded-3xl p-6 sm:p-8 border border-emeraldBrand/25 shadow-card space-y-5">
           {researchLoading ? (
             <div className="flex items-center gap-3 text-emeraldBrand">
@@ -253,9 +312,7 @@ export function InitiativeLab({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-emeraldBrand/15">
                   <div>
                     <span className="text-xs font-bold text-emeraldBrand">
-                      {isAr
-                        ? 'نتائج البحث المجتمعي الموثّق (Google Search)'
-                        : 'Grounded Community Needs Research'}
+                      {manualOrigin ? (isAr ? 'أدلة مجتمعية جمعها الفريق يدوياً' : 'Team-supplied community evidence') : (isAr ? 'نتائج البحث المجتمعي الموثّق (Google Search)' : 'Grounded Community Needs Research')}
                     </span>
                     <h3 className="text-lg font-extrabold text-inkLight mt-0.5">
                       {activeExp.title}
@@ -263,7 +320,7 @@ export function InitiativeLab({
                   </div>
                   <span className="px-3 py-1 rounded-xl bg-emeraldBrand/15 text-emeraldBrand text-xs font-bold">
                     {researchResult.sources.length}{' '}
-                    {isAr ? 'مصادر موثّقة' : 'Verified Sources'}
+                    {manualOrigin ? (isAr ? 'مصادر الفريق' : 'Team sources') : (isAr ? 'مصادر البحث' : 'Search sources')}
                   </span>
                 </div>
 
