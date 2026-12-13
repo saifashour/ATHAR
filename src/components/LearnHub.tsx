@@ -1,11 +1,48 @@
 import { useEffect, useState } from 'react';
-import type { I18nDict } from '../i18n.ts';
+import { i18n, type I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
 import type { Initiative, Lang, LearnerSession, MentorMessage } from '../types.ts';
 import { getCategoryLabel } from '../utils/atharLogic.ts';
 import { initiativeTextFields, applyInitiativeTranslation } from '../utils/initiativeTranslation.ts';
 
 const translationMemory = new Map<string, string[]>();
+const translationPending = new Map<string, Promise<string[]>>();
+function keyFor(init: Initiative, lang: Lang, testMode: boolean): string {
+  return JSON.stringify([testMode, init.id, lang, initiativeTextFields(init)]);
+}
+
+async function getInitiativeTranslation(init: Initiative, lang: Lang, testMode: boolean, authToken: string | null): Promise<string[]> {
+  if (init.lang === lang) return initiativeTextFields(init);
+  const key = keyFor(init, lang, testMode);
+  const storageKey = 'athar-translation-v1:' + init.id + ':' + lang;
+  const isPublic = !testMode && init.status === 'published';
+  const remember = (fields: string[]) => {
+    applyInitiativeTranslation(init, fields);
+    translationMemory.set(key, fields);
+    if (translationMemory.size > 32) {
+      const oldest = translationMemory.keys().next().value;
+      if (oldest !== undefined) translationMemory.delete(oldest);
+    }
+    if (isPublic) try { localStorage.setItem(storageKey, JSON.stringify({key, fields})); } catch { /* optional */ }
+    return fields;
+  };
+  const cached = translationMemory.get(key);
+  if (cached) return remember(cached);
+  if (isPublic) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      if (saved?.key === key && Array.isArray(saved.fields)) return remember(saved.fields);
+    } catch { /* try server */ }
+  }
+  let pending = translationPending.get(key);
+  if (!pending) {
+    pending = atharApi.translateInitiative(init.id, lang, testMode, authToken)
+      .then(result => remember(result.fields))
+      .finally(() => translationPending.delete(key));
+    translationPending.set(key, pending);
+  }
+  return pending;
+}
 
 interface LearnHubProps {
   lang: Lang;
@@ -18,7 +55,7 @@ interface LearnHubProps {
   activeRefChainId: string | null;
   onOpenPlayer: (id: string) => void;
   onClosePlayer: () => void;
-  onOpenPassImpact: () => void;
+  onOpenPassImpact: (lang: Lang, initiative: Initiative) => void;
   onSaveSession: (session: LearnerSession) => Promise<void>;
   onSwitchToInterview: () => void;
   onSwitchToObservatory: () => void;
@@ -26,8 +63,8 @@ interface LearnHubProps {
 }
 
 export function LearnHub({
-  lang,
-  t,
+  lang: siteLang,
+  t: siteText,
   canAccessExecutor,
   authToken,
   testMode,
@@ -42,53 +79,56 @@ export function LearnHub({
   onSwitchToObservatory,
   onToast,
 }: LearnHubProps) {
+  const [selectedVersion, setSelectedVersion] = useState<{id: string; lang: Lang} | null>(null);
+  const originalInit = initiatives.find(i => i.id === activeInitiativeId) || null;
+  const lang = originalInit && selectedVersion?.id === originalInit.id ? selectedVersion.lang : siteLang;
+  const t = originalInit ? i18n[lang] : siteText;
   const isAr = lang === 'ar';
-  const published = initiatives.filter((i) => i.status === 'published');
-  const originalInit = initiatives.find((i) => i.id === activeInitiativeId) || null;
-  const translationKey = originalInit && originalInit.lang !== lang
-    ? JSON.stringify([testMode, originalInit.id, lang, initiativeTextFields(originalInit)]) : '';
+  const published = initiatives.filter(i => i.status === 'published');
+  const translationKey = originalInit && originalInit.lang !== lang ? keyFor(originalInit, lang, testMode) : '';
   const [translation, setTranslation] = useState<{key: string; fields: string[]} | null>(null);
   const [translationError, setTranslationError] = useState<{key: string; text: string} | null>(null);
   const [translationRetry, setTranslationRetry] = useState(0);
+  const [previews, setPreviews] = useState<Record<string, string[]>>({});
   const activeInit = originalInit && translationKey && translation?.key === translationKey
     ? applyInitiativeTranslation(originalInit, translation.fields) : originalInit;
+
+  // One canonical initiative; the two language editions are presentation only.
+  const openVersion = (init: Initiative, version: Lang) => {
+    setSelectedVersion({id: init.id, lang: version});
+    onOpenPlayer(init.id);
+  };
 
   useEffect(() => {
     if (!originalInit || !translationKey) return;
     let cancelled = false;
     setTranslationError(null);
-    const original = originalInit;
-    const storageKey = 'athar-translation-v1:' + original.id + ':' + lang;
-    const isPublic = !testMode && original.status === 'published';
-    const remember = (fields: string[]) => {
-      applyInitiativeTranslation(original, fields); // validate before display
-      translationMemory.set(translationKey, fields);
-      if (translationMemory.size > 32) {
-        const oldest = translationMemory.keys().next().value;
-        if (oldest !== undefined) translationMemory.delete(oldest);
-      }
-      if (isPublic) try { localStorage.setItem(storageKey, JSON.stringify({key: translationKey, fields})); } catch { /* storage optional */ }
-      if (!cancelled) setTranslation({key: translationKey, fields});
-    };
+    getInitiativeTranslation(originalInit, lang, testMode, authToken)
+      .then(fields => { if (!cancelled) setTranslation({key: translationKey, fields}); })
+      .catch(err => { if (!cancelled) setTranslationError({key: translationKey, text: err instanceof Error ? err.message : 'Translation failed'}); });
+    return () => { cancelled = true; };
+  }, [translationKey, translationRetry, authToken]);
+
+  // Warm at most three alternate editions per list visit, sequentially.
+  // Opening any remaining card translates on demand; cached editions never repeat an API call.
+  const previewSignature = JSON.stringify(published.map(init => keyFor(init, init.lang === 'ar' ? 'en' : 'ar', testMode)));
+  useEffect(() => {
+    if (originalInit || (testMode && !authToken)) return;
+    let cancelled = false;
     const load = async () => {
-      try {
-        const cached = translationMemory.get(translationKey);
-        if (cached) { remember(cached); return; }
-        if (isPublic) {
-          try {
-            const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-            if (saved?.key === translationKey && Array.isArray(saved.fields)) { remember(saved.fields); return; }
-          } catch { /* request fresh translation */ }
-        }
-        const result = await atharApi.translateInitiative(original.id, lang, testMode, authToken);
-        remember(result.fields);
-      } catch (err) {
-        if (!cancelled) setTranslationError({key: translationKey, text: err instanceof Error ? err.message : 'Translation failed'});
+      for (const init of published.slice(0, 3)) {
+        if (cancelled) return;
+        const alternate: Lang = init.lang === 'ar' ? 'en' : 'ar';
+        const key = keyFor(init, alternate, testMode);
+        try {
+          const fields = await getInitiativeTranslation(init, alternate, testMode, authToken);
+          if (!cancelled) setPreviews(prev => ({...prev, [key]: fields}));
+        } catch { /* alternate remains selectable; retry only on explicit open */ }
       }
     };
     void load();
     return () => { cancelled = true; };
-  }, [translationKey, translationRetry, authToken]);
+  }, [previewSignature, activeInitiativeId, authToken]);
 
   const [activeCompIdx, setActiveCompIdx] = useState(0);
   const [selectedChoiceIdx, setSelectedChoiceIdx] = useState<number | null>(null);
@@ -213,22 +253,32 @@ export function LearnHub({
       selectedChoiceIdx !== null ? activeComp?.choices?.[selectedChoiceIdx] : null;
 
     return (
-      <section className="view-panel space-y-6">
+      <section className="view-panel space-y-6" lang={lang} dir={isAr ? 'rtl' : 'ltr'}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={onClosePlayer}
+            onClick={() => { setSelectedVersion(null); onClosePlayer(); }}
             className="px-4 py-2 rounded-xl bg-surface border border-emeraldBrand/25 text-inkLight text-xs font-bold hover:bg-surfaceLight transition-all"
           >
             {isAr ? '→ العودة إلى «أريد أن أتعلم»' : '← Back to I Want to Learn'}
           </button>
           <button
             type="button"
-            onClick={onOpenPassImpact}
+            onClick={() => onOpenPassImpact(lang, activeInit)}
             className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-obsidian text-xs font-extrabold transition-all"
           >
             {isAr ? '✦ مرّر الأثر لشخص آخر' : '✦ Pass the Impact'}
           </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2" aria-label={isAr ? 'لغة المبادرة' : 'Initiative language'}>
+          {(['ar', 'en'] as const).map(version => (
+            <button key={version} type="button" lang={version} dir={version === 'ar' ? 'rtl' : 'ltr'}
+              aria-pressed={lang === version} onClick={() => setSelectedVersion({id: activeInit.id, lang: version})}
+              className={`px-4 py-2 rounded-xl border text-xs font-bold ${lang === version ? 'bg-emeraldBrand text-obsidian border-emeraldBrand' : 'bg-surface text-inkLight border-emeraldBrand/20'}`}>
+              {version === 'ar' ? 'النسخة العربية' : 'English edition'}
+            </button>
+          ))}
         </div>
 
         {translationKey && translation?.key !== translationKey && (
@@ -492,41 +542,53 @@ export function LearnHub({
           </div>
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {published.map((init) => (
+            {published.flatMap(init => (['ar', 'en'] as const).map(version => {
+              const fields = previews[keyFor(init, version, testMode)] || translationMemory.get(keyFor(init, version, testMode));
+              const ready = init.lang === version || Boolean(fields);
+              const edition = fields && init.lang !== version ? applyInitiativeTranslation(init, fields) : init;
+              const arabic = version === 'ar';
+              return (
               <div
-                key={init.id}
+                key={init.id + ':' + version}
+                lang={version}
+                dir={arabic ? 'rtl' : 'ltr'}
                 className="bg-surface rounded-3xl p-6 border border-emeraldBrand/15 shadow-card hover:border-emeraldBrand/50 transition-all flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2.5">
-                  <span className="text-[11px] font-bold text-amber-300">
-                    {init.targetAudience}
+                  <span className="inline-flex px-2 py-1 rounded-md bg-emeraldBrand/15 text-emeraldBrand text-[11px] font-extrabold">
+                    {arabic ? 'النسخة العربية' : 'English edition'}
                   </span>
-                  <h3 className="text-lg font-extrabold text-inkLight leading-snug">
-                    {init.title}
+                  <span className="block text-[11px] font-bold text-amber-300" dir="auto">
+                    {edition.targetAudience}
+                  </span>
+                  <h3 className="text-lg font-extrabold text-inkLight leading-snug" dir="auto">
+                    {edition.title}
                   </h3>
-                  <p className="text-xs text-inkMuted line-clamp-3">
-                    {init.communityNeedAddressed}
+                  <p className="text-xs text-inkMuted line-clamp-3" dir="auto">
+                    {edition.communityNeedAddressed}
                   </p>
+                  {!ready && <p className="text-xs text-inkMuted">{arabic ? 'يُجهّز المحتوى العربي عند فتح المبادرة.' : 'English content is prepared when you open this edition.'}</p>}
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {(init.components || []).map((c, idx) => (
                       <span
                         key={idx}
                         className="px-2 py-0.5 rounded-md bg-obsidian border border-emeraldBrand/20 text-emeraldBrand text-[10px] font-bold"
                       >
-                        {getCategoryLabel(c.category, lang)}
+                        {getCategoryLabel(c.category, version)}
                       </span>
                     ))}
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => onOpenPlayer(init.id)}
+                  onClick={() => openVersion(init, version)}
                   className="w-full py-3 rounded-2xl bg-emeraldBrand hover:bg-emerald-400 text-obsidian font-extrabold text-xs sm:text-sm transition-all"
                 >
-                  {isAr ? 'ابدأ التجربة التفاعلية ←' : 'Launch Interactive Service →'}
+                  {arabic ? 'ابدأ المبادرة بالعربية ←' : 'Start in English →'}
                 </button>
               </div>
-            ))}
+              );
+            }))}
           </div>
         )}
       </div>
