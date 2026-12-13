@@ -1,0 +1,638 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { FieldInterviewStudio } from './components/FieldInterviewStudio.tsx';
+import { HeaderAndFlowBar } from './components/HeaderAndFlowBar.tsx';
+import { ImpactObservatory } from './components/ImpactObservatory.tsx';
+import { InitiativeLab } from './components/InitiativeLab.tsx';
+import { LearnHub } from './components/LearnHub.tsx';
+import {
+  DiagnosticsModal,
+  PassImpactModal,
+  TeamPortalModal,
+  WipeModal,
+} from './components/Modals.tsx';
+import { i18n } from './i18n.ts';
+import { atharApi } from './services/api.ts';
+import {
+  markImpactChainOpened,
+  publishInitiative,
+  runIsolatedDbReadWriteCheck,
+  saveExperience,
+  saveImpactChain,
+  saveInitiative,
+  saveLearnerSession,
+  subscribeAtharCollections,
+  wipeIsolatedTestData,
+} from './services/firebase.ts';
+import type {
+  DiagnosticCheckItem,
+  Experience,
+  ImpactChain,
+  Initiative,
+  Lang,
+  LearnerSession,
+  ToastItem,
+  ViewId,
+} from './types.ts';
+import { parseDeepLink } from './utils/atharLogic.ts';
+
+function AtharWorkspace() {
+  const [lang, setLang] = useState<Lang>('ar');
+  const [view, setView] = useState<ViewId>('learn');
+
+  // Volunteer auth state kept strictly in React memory (never localStorage)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authConfigured, setAuthConfigured] = useState<boolean>(true);
+  const [previewAsLearner, setPreviewAsLearner] = useState<boolean>(false);
+  const [testMode, setTestMode] = useState<boolean>(false);
+
+  // Real Firestore-backed collections (100% empty on launch — zero fake data)
+  const [experiences, setExperiences] = useState<Experience[]>([]);
+  const [initiatives, setInitiatives] = useState<Initiative[]>([]);
+  const [sessions, setSessions] = useState<LearnerSession[]>([]);
+  const [impactChains, setImpactChains] = useState<ImpactChain[]>([]);
+
+  // Lab & Player coordination
+  const [autoResearchExpId, setAutoResearchExpId] = useState<string | null>(null);
+  const [activeInitiativeId, setActiveInitiativeId] = useState<string | null>(null);
+  const [activeRefChainId, setActiveRefChainId] = useState<string | null>(null);
+
+  // Modals
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
+  const [diagModalOpen, setDiagModalOpen] = useState(false);
+  const [diagRunning, setDiagRunning] = useState(false);
+  const [diagResults, setDiagResults] = useState<DiagnosticCheckItem[]>([]);
+  const [passModalOpen, setPassModalOpen] = useState(false);
+  const [wipeModalOpen, setWipeModalOpen] = useState(false);
+  const [wiping, setWiping] = useState(false);
+
+  // Toasts
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const isExecutor = authToken !== null;
+  const canAccessExecutor = isExecutor && !previewAsLearner;
+  const t = i18n[lang];
+
+  const showToast = useCallback(
+    (message: string, type: ToastItem['type'] = 'info') => {
+      const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev, { id, message, type }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 3600);
+    },
+    []
+  );
+
+  // Sync HTML lang & RTL/LTR direction
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  // Check initial team auth configuration status on mount
+  useEffect(() => {
+    atharApi
+      .getAuthStatus(null)
+      .then((res) => {
+        setAuthConfigured(res.configured);
+      })
+      .catch(() => {
+        // default to configured=true; server will respond accurately on open
+      });
+  }, []);
+
+  // Subscribe to Firestore (strictly isolated between prod and test collections)
+  useEffect(() => {
+    setExperiences([]);
+    setInitiatives([]);
+    setSessions([]);
+    setImpactChains([]);
+    setActiveInitiativeId(null);
+
+    const unsubscribe = subscribeAtharCollections(testMode, {
+      onExperiences: setExperiences,
+      onInitiatives: setInitiatives,
+      onSessions: setSessions,
+      onImpactChains: setImpactChains,
+      onError: (err) => {
+        console.error('[ATHAR Firestore subscription]', err);
+      },
+    });
+
+    return unsubscribe;
+  }, [testMode]);
+
+  // Handle deep-link routing (?initiative=ID&ref=NODE_ID)
+  useEffect(() => {
+    const syncDeepLink = () => {
+      const { initiativeId, refChainId } = parseDeepLink(
+        window.location.search,
+        window.location.hash
+      );
+      if (refChainId) {
+        setActiveRefChainId(refChainId);
+        const chain = impactChains.find((c) => c.id === refChainId);
+        if (chain && !chain.opened) {
+          void markImpactChainOpened(chain.id, testMode).catch(() => {});
+        }
+      }
+      if (
+        initiativeId &&
+        initiatives.some((i) => i.id === initiativeId) &&
+        activeInitiativeId !== initiativeId
+      ) {
+        setActiveInitiativeId(initiativeId);
+        setView('learn');
+      }
+    };
+
+    syncDeepLink();
+    window.addEventListener('hashchange', syncDeepLink);
+    window.addEventListener('popstate', syncDeepLink);
+    return () => {
+      window.removeEventListener('hashchange', syncDeepLink);
+      window.removeEventListener('popstate', syncDeepLink);
+    };
+  }, [initiatives, impactChains, activeInitiativeId, testMode]);
+
+  const handleOpenTeamModal = async () => {
+    if (isExecutor && previewAsLearner) {
+      setPreviewAsLearner(false);
+      return;
+    }
+    try {
+      const status = await atharApi.getAuthStatus(authToken);
+      setAuthConfigured(status.configured);
+    } catch {
+      // keep current state
+    }
+    setTeamModalOpen(true);
+  };
+
+  const handleSwitchView = (target: ViewId) => {
+    if ((target === 'interview' || target === 'lab') && !canAccessExecutor) {
+      void handleOpenTeamModal();
+      return;
+    }
+    setView(target);
+    if (target === 'learn' && !activeInitiativeId) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleAuthenticated = (token: string) => {
+    setAuthToken(token);
+    setAuthConfigured(true);
+    setPreviewAsLearner(false);
+    setTeamModalOpen(false);
+    setView('interview');
+    showToast(
+      lang === 'ar'
+        ? 'مرحباً بك في بوابة منفّذي المبادرة!'
+        : 'Welcome to the Initiative Executor Portal!',
+      'success'
+    );
+  };
+
+  const handleLockPortal = async () => {
+    const prevToken = authToken;
+    setTestMode(false);
+    setAuthToken(null);
+    setPreviewAsLearner(false);
+    setView('learn');
+    setActiveInitiativeId(null);
+    if (prevToken) {
+      await atharApi.logoutTeam(prevToken).catch(() => {});
+    }
+    showToast(
+      lang === 'ar'
+        ? 'تم تسجيل الخروج والعودة لوضع المتعلم.'
+        : 'Portal locked. Returned to Learner view.',
+      'info'
+    );
+  };
+
+  const handleTogglePreviewAsLearner = () => {
+    if (!isExecutor) return;
+    setPreviewAsLearner((prev) => {
+      const next = !prev;
+      if (next && (view === 'interview' || view === 'lab')) {
+        setView('learn');
+      }
+      return next;
+    });
+  };
+
+  const handleToggleTestMode = () => {
+    if (!canAccessExecutor) return;
+    setTestMode((prev) => {
+      const next = !prev;
+      showToast(
+        next
+          ? lang === 'ar'
+            ? 'تم تفعيل وضع الاختبار المعزول'
+            : 'Switched to Isolated Test Mode'
+          : lang === 'ar'
+            ? 'العودة إلى بيئة الإنتاج'
+            : 'Switched to Production Mode',
+        'info'
+      );
+      return next;
+    });
+  };
+
+  const handleRunSystemDiagnostics = async () => {
+    if (!authToken || !canAccessExecutor) return;
+    const isAr = lang === 'ar';
+    setDiagModalOpen(true);
+    setDiagRunning(true);
+
+    const initial: DiagnosticCheckItem[] = [
+      {
+        id: 'gemini_json',
+        name: isAr
+          ? '1. اتصال Gemini API واستجابة JSON المهيكلة'
+          : '1. Gemini API & Structured JSON',
+        status: 'pending',
+        detail: isAr ? 'جارٍ الاختبار...' : 'Testing...',
+      },
+      {
+        id: 'google_search',
+        name: isAr
+          ? '2. البحث الموثّق عبر Google Search Grounding'
+          : '2. Google Search Grounding',
+        status: 'pending',
+        detail: isAr ? 'جارٍ الاختبار...' : 'Testing...',
+      },
+      {
+        id: 'firestore_rw',
+        name: isAr
+          ? '3. القراءة والكتابة في قاعدة البيانات المعزولة (Firestore)'
+          : '3. Isolated Firestore Read & Write',
+        status: 'pending',
+        detail: isAr ? 'جارٍ الاختبار...' : 'Testing...',
+      },
+      {
+        id: 'microphone',
+        name: isAr
+          ? '4. صلاحيات الميكروفون ودعم MediaRecorder'
+          : '4. Microphone & MediaRecorder Support',
+        status: 'pending',
+        detail: isAr ? 'جارٍ الفحص...' : 'Checking...',
+      },
+      {
+        id: 'deep_link',
+        name: isAr
+          ? '5. توجيه الروابط العميقة (?initiative=ID&ref=NODE_ID)'
+          : '5. Deep-Link Routing (?initiative=ID&ref=NODE_ID)',
+        status: 'pending',
+        detail: isAr ? 'جارٍ الفحص...' : 'Checking...',
+      },
+    ];
+    setDiagResults(initial);
+
+    const updateCheck = (
+      id: string,
+      status: DiagnosticCheckItem['status'],
+      detail: string
+    ) => {
+      setDiagResults((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, status, detail } : item))
+      );
+    };
+
+    // Check 5: Deep-link parser verification
+    const parsedProbe = parseDeepLink('?initiative=init_probe_1&ref=chain_probe_2', '');
+    if (
+      parsedProbe.initiativeId === 'init_probe_1' &&
+      parsedProbe.refChainId === 'chain_probe_2'
+    ) {
+      updateCheck(
+        'deep_link',
+        'ok',
+        isAr
+          ? 'تم التحقق من تحليل ?initiative=ID&ref=NODE_ID بنجاح'
+          : 'Verified ?initiative=ID&ref=NODE_ID parsing & routing'
+      );
+    } else {
+      updateCheck('deep_link', 'fail', 'Deep-link parser mismatch');
+    }
+
+    // Check 4: Microphone & MediaRecorder support
+    const hasMediaRecorder =
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof MediaRecorder !== 'undefined';
+    if (hasMediaRecorder) {
+      let permNote = isAr
+        ? 'MediaRecorder مدعوم وجاهز للتسجيل المباشر'
+        : 'MediaRecorder supported & ready';
+      if (navigator.permissions?.query) {
+        try {
+          const perm = await navigator.permissions.query({
+            name: 'microphone' as PermissionName,
+          });
+          permNote = isAr
+            ? `MediaRecorder مدعوم (حالة إذن الميكروفون: ${perm.state})`
+            : `MediaRecorder supported (mic permission: ${perm.state})`;
+        } catch {
+          // permissions API may not support microphone query in all browsers
+        }
+      }
+      updateCheck('microphone', 'ok', permNote);
+    } else {
+      updateCheck(
+        'microphone',
+        'warn',
+        isAr
+          ? 'التسجيل المباشر غير مدعوم؛ يمكن استخدام رفع ملف أو نص'
+          : 'Direct recording unsupported; use audio upload or text'
+      );
+    }
+
+    // Check 3: Isolated Firestore R/W probe
+    const dbRes = await runIsolatedDbReadWriteCheck();
+    updateCheck('firestore_rw', dbRes.ok ? 'ok' : 'fail', dbRes.detail);
+
+    // Checks 1 & 2: Gemini API JSON + Google Search Grounding
+    try {
+      const aiDiag = await atharApi.runGeminiDiagnostics(authToken);
+      updateCheck(
+        'gemini_json',
+        aiDiag.jsonCheck.ok ? 'ok' : 'fail',
+        aiDiag.jsonCheck.detail
+      );
+      updateCheck(
+        'google_search',
+        aiDiag.searchCheck.ok ? 'ok' : 'fail',
+        aiDiag.searchCheck.detail
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Diagnostics failed';
+      updateCheck('gemini_json', 'fail', msg);
+      updateCheck('google_search', 'fail', msg);
+    } finally {
+      setDiagRunning(false);
+    }
+  };
+
+  const handleWipeTestData = async () => {
+    if (!testMode || !canAccessExecutor) return;
+    setWiping(true);
+    try {
+      await wipeIsolatedTestData();
+      setActiveInitiativeId(null);
+      setWipeModalOpen(false);
+      showToast(
+        lang === 'ar'
+          ? 'تم مسح جميع بيانات الاختبار بنجاح'
+          : 'All isolated test data cleared',
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+            ? 'تعذّر مسح بيانات الاختبار.'
+            : 'Failed to clear test data.',
+        'error'
+      );
+    } finally {
+      setWiping(false);
+    }
+  };
+
+  const handleCopyText = async (text: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showToast(lang === 'ar' ? 'تم النسخ إلى الحافظة!' : 'Copied to clipboard!', 'success');
+    } catch {
+      showToast(lang === 'ar' ? 'تعذّر النسخ.' : 'Copy failed.', 'warning');
+    }
+  };
+
+  const handleApproveExperience = async (exp: Experience) => {
+    const saved = await saveExperience(exp, testMode);
+    showToast(
+      lang === 'ar'
+        ? 'تم اعتماد الخبرة وحفظها! انتقلنا إلى معمل المبادرات.'
+        : 'Experience approved & saved! Opening Initiative Lab.',
+      'success'
+    );
+    setAutoResearchExpId(saved.id);
+    setView('lab');
+  };
+
+  const handleSaveInitiative = async (init: Initiative) => {
+    await saveInitiative(init, testMode);
+  };
+
+  const handlePublishInitiative = async (id: string) => {
+    await publishInitiative(id, testMode);
+    showToast(
+      lang === 'ar'
+        ? 'تم اعتماد ونشر المبادرة! ظهرت الآن تلقائياً في «أريد أن أتعلم».'
+        : 'Approved & Published! Now live in "I Want to Learn".',
+      'success'
+    );
+  };
+
+  const handleOpenPlayer = (id: string) => {
+    setActiveInitiativeId(id);
+    setView('learn');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleClosePlayer = () => {
+    setActiveInitiativeId(null);
+    if (window.location.search) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  };
+
+  const pendingCount = initiatives.filter((i) => i.status === 'pending_review').length;
+  const activeInitiative = initiatives.find((i) => i.id === activeInitiativeId) || null;
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <HeaderAndFlowBar
+        lang={lang}
+        t={t}
+        view={view}
+        isExecutor={isExecutor}
+        previewAsLearner={previewAsLearner}
+        canAccessExecutor={canAccessExecutor}
+        testMode={testMode}
+        pendingCount={pendingCount}
+        onBrandClick={() => handleSwitchView(canAccessExecutor ? 'interview' : 'learn')}
+        onEngineFlowClick={() => {
+          if (canAccessExecutor) handleSwitchView('interview');
+          else void handleOpenTeamModal();
+        }}
+        onSwitchView={handleSwitchView}
+        onToggleTestMode={handleToggleTestMode}
+        onRunDiagnostics={() => void handleRunSystemDiagnostics()}
+        onOpenWipeModal={() => setWipeModalOpen(true)}
+        onTogglePreviewAsLearner={handleTogglePreviewAsLearner}
+        onOpenTeamPortalModal={() => void handleOpenTeamModal()}
+        onLockPortal={() => void handleLockPortal()}
+        onToggleLanguage={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
+      />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9">
+        {view === 'interview' && canAccessExecutor && authToken && (
+          <FieldInterviewStudio
+            lang={lang}
+            t={t}
+            authToken={authToken}
+            onApproveExperience={handleApproveExperience}
+            onToast={showToast}
+          />
+        )}
+
+        {view === 'lab' && canAccessExecutor && authToken && (
+          <InitiativeLab
+            lang={lang}
+            t={t}
+            authToken={authToken}
+            experiences={experiences}
+            initiatives={initiatives}
+            autoResearchExperienceId={autoResearchExpId}
+            onClearAutoResearch={() => setAutoResearchExpId(null)}
+            onGoToInterview={() => handleSwitchView('interview')}
+            onSaveInitiative={handleSaveInitiative}
+            onPublishInitiative={handlePublishInitiative}
+            onPreviewInitiative={handleOpenPlayer}
+            onCopyText={(txt) => void handleCopyText(txt)}
+            onToast={showToast}
+          />
+        )}
+
+        {view === 'learn' && (
+          <LearnHub
+            lang={lang}
+            t={t}
+            canAccessExecutor={canAccessExecutor}
+            initiatives={initiatives}
+            activeInitiativeId={activeInitiativeId}
+            activeRefChainId={activeRefChainId}
+            onOpenPlayer={handleOpenPlayer}
+            onClosePlayer={handleClosePlayer}
+            onOpenPassImpact={() => setPassModalOpen(true)}
+            onSaveSession={async (sess) => {
+              await saveLearnerSession(sess, testMode);
+            }}
+            onSwitchToInterview={() => handleSwitchView('interview')}
+            onSwitchToObservatory={() => handleSwitchView('observatory')}
+            onToast={showToast}
+          />
+        )}
+
+        {view === 'observatory' && (
+          <ImpactObservatory
+            lang={lang}
+            t={t}
+            canAccessExecutor={canAccessExecutor}
+            authToken={authToken}
+            experiences={experiences}
+            initiatives={initiatives}
+            sessions={sessions}
+            impactChains={impactChains}
+            onToast={showToast}
+          />
+        )}
+      </main>
+
+      <footer className="border-t border-emeraldBrand/15 bg-surface/50 py-5 px-4 text-center text-xs text-inkMuted">
+        <p>{t.footerTag}</p>
+      </footer>
+
+      {/* MODALS */}
+      <TeamPortalModal
+        open={teamModalOpen}
+        t={t}
+        authConfigured={authConfigured}
+        onClose={() => setTeamModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      <DiagnosticsModal
+        open={diagModalOpen}
+        t={t}
+        running={diagRunning}
+        results={diagResults}
+        onRerun={() => void handleRunSystemDiagnostics()}
+        onClose={() => setDiagModalOpen(false)}
+      />
+
+      <PassImpactModal
+        open={passModalOpen}
+        lang={lang}
+        t={t}
+        initiative={activeInitiative}
+        onClose={() => setPassModalOpen(false)}
+        onSaveChain={async (chain) => {
+          await saveImpactChain(chain, testMode);
+        }}
+        onCopyText={(txt) => void handleCopyText(txt)}
+        onToast={showToast}
+      />
+
+      <WipeModal
+        open={wipeModalOpen}
+        t={t}
+        wiping={wiping}
+        onCancel={() => setWipeModalOpen(false)}
+        onConfirm={() => void handleWipeTestData()}
+      />
+
+      {/* TOAST CONTAINER */}
+      <div
+        aria-live="polite"
+        className="fixed bottom-5 end-5 z-50 flex flex-col gap-2 pointer-events-none"
+      >
+        {toasts.map((toast) => {
+          const cls =
+            toast.type === 'success'
+              ? 'bg-emeraldBrand text-obsidian'
+              : toast.type === 'error'
+                ? 'bg-red-600 text-white'
+                : toast.type === 'warning'
+                  ? 'bg-amber-400 text-obsidian'
+                  : 'bg-surfaceLight text-inkLight border border-emeraldBrand/30';
+          return (
+            <div
+              key={toast.id}
+              className={`${cls} px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-extrabold pointer-events-auto transition-all`}
+            >
+              {toast.message}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AtharWorkspace />
+    </ErrorBoundary>
+  );
+}
