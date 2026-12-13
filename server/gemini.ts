@@ -385,7 +385,7 @@ export async function generateDynamicInitiative(input: {
     : 'You are a digital learning service architect on ATHAR. Transform the field experience and grounded research into a playable interactive service in English. Dynamically select ONLY the 3 to 5 most suitable categories (never force all 6) from: smart_lessons, simulations, practical_drills, ai_mentorship, assessments, action_plans. Provide at least 3 branching choices for simulations and smart lessons, and clear scenarioPrompts for drills, assessments, and action plans.';
 
   const response = await generateWithRetry({
-    model: PRIMARY_MODEL,
+    model: process.env.GEMINI_INITIATIVE_MODEL?.trim() || TRANSCRIBE_MODEL,
     contents: `Experience:\n${JSON.stringify(input.experience)}\n\nResearch:\n${input.researchSummary}`,
     config: {
       systemInstruction,
