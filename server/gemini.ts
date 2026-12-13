@@ -4,7 +4,7 @@ import { deduplicateSources } from '../src/utils/atharLogic.ts';
 import type { ResearchSource } from '../src/types.ts';
 
 const PRIMARY_MODEL = 'gemini-4-hydrogen';
-const TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
+const TRANSCRIBE_MODEL = 'gemini-3.5-flash-lite';
 
 let cachedClient: GoogleGenAI | null = null;
 let cachedKey = '';
