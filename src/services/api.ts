@@ -153,6 +153,12 @@ export const atharApi = {
     });
   },
 
+  translateInitiative(id: string, lang: Lang, testMode: boolean, token: string | null) {
+    return apiFetch<{ fields: string[] }>('/api/gemini/translate-initiative', {
+      method: 'POST', token, body: { id, lang, testMode },
+    });
+  },
+
   sendMentorMessage(payload: {
     lang: Lang;
     initiativeTitle: string;

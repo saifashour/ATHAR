@@ -525,6 +525,8 @@ function AtharWorkspace() {
 
         {view === 'learn' && (
           <LearnHub
+            authToken={authToken}
+            testMode={testMode}
             lang={lang}
             t={t}
             canAccessExecutor={canAccessExecutor}

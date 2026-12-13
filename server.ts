@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { initiativeTextFields } from './src/utils/initiativeTranslation.ts';
+import type { Initiative } from './src/types.ts';
 import { fileURLToPath } from 'node:url';
 import {
   claimInitialPasscode,
@@ -23,6 +27,7 @@ import {
   runCommunityResearch,
   runGeminiDiagnostics,
   runMentorChat,
+  translateInitiativeFields,
 } from './server/gemini.ts';
 import type { AudioClipInput } from './server/gemini.ts';
 
@@ -278,6 +283,69 @@ app.post('/api/gemini/diagnostics', requireVolunteerAuth, async (_req, res) => {
 // =========================================================================
 // PUBLIC LEARNER GEMINI ROUTES
 // =========================================================================
+// Fetch the actual initiative rather than offering an unrestricted public translation proxy.
+const translationCache = new Map<string, Promise<string[]>>();
+let translationWindow = 0;
+let translationRequests = 0;
+function decodeFirestoreValue(value: any): any {
+  if (!value || typeof value !== 'object') return undefined;
+  if ('stringValue' in value) return value.stringValue;
+  if ('booleanValue' in value) return value.booleanValue;
+  if ('integerValue' in value) return Number(value.integerValue);
+  if ('doubleValue' in value) return Number(value.doubleValue);
+  if ('nullValue' in value) return null;
+  if (value.arrayValue) return (value.arrayValue.values || []).map(decodeFirestoreValue);
+  if (value.mapValue) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([k,v]) => [k, decodeFirestoreValue(v)]));
+  return undefined;
+}
+app.post('/api/gemini/translate-initiative', async (req, res) => {
+  if (!checkPublicRateLimit(req, res)) return;
+  try {
+    const id = req.body?.id;
+    const lang = req.body?.lang;
+    const testMode = req.body?.testMode === true;
+    const volunteer = verifySessionToken(extractBearerToken(req));
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || (lang !== 'ar' && lang !== 'en')) {
+      res.status(400).json({ error: 'Valid initiative ID and language required.' });
+      return;
+    }
+    if (testMode && !volunteer) { res.status(403).json({ error: 'Team authentication required.' }); return; }
+    const cfg = JSON.parse(readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8'));
+    const collection = testMode ? 'athar_test_initiatives' : 'athar_prod_initiatives';
+    const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(cfg.projectId) +
+      '/databases/' + encodeURIComponent(cfg.firestoreDatabaseId) + '/documents/' + collection + '/' +
+      encodeURIComponent(id) + '?key=' + encodeURIComponent(cfg.apiKey);
+    const remote = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    if (!remote.ok) { res.status(503).json({error: 'Unable to load initiative for translation.'}); return; }
+    const doc = await remote.json() as { fields?: Record<string, unknown> };
+    const init = decodeFirestoreValue({mapValue: {fields: doc.fields || {}}}) as Initiative;
+    if (!init || init.id !== id || (init.status !== 'published' && !volunteer)) {
+      res.status(404).json({error: 'Initiative is not available.'}); return;
+    }
+    const fields = initiativeTextFields(init);
+    if (!fields.length || fields.length > 100 || fields.some(s => typeof s !== 'string') || fields.join('').length > 65000) {
+      res.status(400).json({error: 'Initiative is too large or invalid for translation.'}); return;
+    }
+    if (init.lang === lang) { res.json({fields}); return; }
+    const key = createHash('sha256').update(JSON.stringify([lang, fields])).digest('hex');
+    let pending = translationCache.get(key);
+    if (!pending) {
+      const now = Date.now();
+      if (now - translationWindow > 60000) { translationWindow = now; translationRequests = 0; }
+      if (translationRequests >= 4) { res.status(429).json({error: 'Translation temporarily busy. Try again shortly.'}); return; }
+      translationRequests += 1;
+      pending = translateInitiativeFields(fields, lang);
+      translationCache.set(key, pending);
+      const current = pending;
+      void current.catch(() => { if (translationCache.get(key) === current) translationCache.delete(key); });
+      if (translationCache.size > 64) { const oldest = translationCache.keys().next().value; if (oldest !== undefined) translationCache.delete(oldest); }
+    }
+    res.json({fields: await pending});
+  } catch (err) {
+    sendApiError(res, err, 'Initiative translation failed.');
+  }
+});
+
 app.post('/api/gemini/mentor', async (req, res) => {
   if (!checkPublicRateLimit(req, res)) return;
   try {

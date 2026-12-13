@@ -3,11 +3,16 @@ import type { I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
 import type { Initiative, Lang, LearnerSession, MentorMessage } from '../types.ts';
 import { getCategoryLabel } from '../utils/atharLogic.ts';
+import { initiativeTextFields, applyInitiativeTranslation } from '../utils/initiativeTranslation.ts';
+
+const translationMemory = new Map<string, string[]>();
 
 interface LearnHubProps {
   lang: Lang;
   t: I18nDict;
   canAccessExecutor: boolean;
+  authToken: string | null;
+  testMode: boolean;
   initiatives: Initiative[];
   activeInitiativeId: string | null;
   activeRefChainId: string | null;
@@ -24,6 +29,8 @@ export function LearnHub({
   lang,
   t,
   canAccessExecutor,
+  authToken,
+  testMode,
   initiatives,
   activeInitiativeId,
   activeRefChainId,
@@ -37,7 +44,51 @@ export function LearnHub({
 }: LearnHubProps) {
   const isAr = lang === 'ar';
   const published = initiatives.filter((i) => i.status === 'published');
-  const activeInit = initiatives.find((i) => i.id === activeInitiativeId) || null;
+  const originalInit = initiatives.find((i) => i.id === activeInitiativeId) || null;
+  const translationKey = originalInit && originalInit.lang !== lang
+    ? JSON.stringify([testMode, originalInit.id, lang, initiativeTextFields(originalInit)]) : '';
+  const [translation, setTranslation] = useState<{key: string; fields: string[]} | null>(null);
+  const [translationError, setTranslationError] = useState<{key: string; text: string} | null>(null);
+  const [translationRetry, setTranslationRetry] = useState(0);
+  const activeInit = originalInit && translationKey && translation?.key === translationKey
+    ? applyInitiativeTranslation(originalInit, translation.fields) : originalInit;
+
+  useEffect(() => {
+    if (!originalInit || !translationKey) return;
+    let cancelled = false;
+    setTranslationError(null);
+    const original = originalInit;
+    const storageKey = 'athar-translation-v1:' + original.id + ':' + lang;
+    const isPublic = !testMode && original.status === 'published';
+    const remember = (fields: string[]) => {
+      applyInitiativeTranslation(original, fields); // validate before display
+      translationMemory.set(translationKey, fields);
+      if (translationMemory.size > 32) {
+        const oldest = translationMemory.keys().next().value;
+        if (oldest !== undefined) translationMemory.delete(oldest);
+      }
+      if (isPublic) try { localStorage.setItem(storageKey, JSON.stringify({key: translationKey, fields})); } catch { /* storage optional */ }
+      if (!cancelled) setTranslation({key: translationKey, fields});
+    };
+    const load = async () => {
+      try {
+        const cached = translationMemory.get(translationKey);
+        if (cached) { remember(cached); return; }
+        if (isPublic) {
+          try {
+            const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+            if (saved?.key === translationKey && Array.isArray(saved.fields)) { remember(saved.fields); return; }
+          } catch { /* request fresh translation */ }
+        }
+        const result = await atharApi.translateInitiative(original.id, lang, testMode, authToken);
+        remember(result.fields);
+      } catch (err) {
+        if (!cancelled) setTranslationError({key: translationKey, text: err instanceof Error ? err.message : 'Translation failed'});
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [translationKey, translationRetry, authToken]);
 
   const [activeCompIdx, setActiveCompIdx] = useState(0);
   const [selectedChoiceIdx, setSelectedChoiceIdx] = useState<number | null>(null);
@@ -180,6 +231,17 @@ export function LearnHub({
           </button>
         </div>
 
+        {translationKey && translation?.key !== translationKey && (
+          <div className="rounded-xl p-3 border border-emeraldBrand/20 bg-surface text-sm text-inkLight" role="status">
+            {translationError?.key === translationKey ? (
+              <div className="space-y-2">
+                <p>{isAr ? 'الترجمة غير متاحة حالياً؛ المحتوى الأصلي ما زال متاحاً.' : 'Translation temporarily unavailable; original content remains available.'}</p>
+                <p className="text-xs text-inkMuted">{translationError.text}</p>
+                <button type="button" onClick={() => setTranslationRetry(n => n+1)} className="px-3 py-2 rounded-lg bg-emeraldBrand text-obsidian font-bold">{isAr ? 'إعادة محاولة الترجمة' : 'Retry translation'}</button>
+              </div>
+            ) : <p>{isAr ? 'جارٍ ترجمة محتوى المبادرة بالكامل إلى العربية…' : 'Translating the complete initiative into English…'}</p>}
+          </div>
+        )}
         <div className="bg-gradient-to-br from-surface to-surfaceLight rounded-3xl p-6 border border-emeraldBrand/30 shadow-glow space-y-2">
           <span className="text-xs font-bold text-amber-300">{activeInit.targetAudience}</span>
           <h2 className="text-xl sm:text-2xl font-extrabold text-inkLight">{activeInit.title}</h2>
