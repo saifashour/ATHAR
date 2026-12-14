@@ -60,16 +60,19 @@ Deploy the repository root as a Node web service. Use the checked-in Node 24
 version, `npm ci --include=dev && npm run build` and `npm start`. Set
 `NODE_ENV=production` and keep `GEMINI_API_KEY`, `TEAM_ACCESS_CODE` and
 `SESSION_SECRET` on the server. A dashboard `NODE_VERSION` overrides the
-repository setting. The server listens on Render's assigned port.
+repository setting. The server listens on Render's assigned port, trusts the
+reverse proxy (`trust proxy = 1`) for per-visitor rate limiting, and exposes
+`GET /api/health` for Render health checks.
 
 Check the live release in **About ATHAR**. The app and server should show the
 same first twelve characters of the deployed Git commit. A configured provider
 or database is a settings check only. Test both before starting a field event.
-For lasting results, set `ATHAR_POSTGRES_URL` or point `ATHAR_CLINIC_DB` at
-a file on a mounted persistent disk. On Render, the app flags local SQLite
-because it cannot tell whether the directory is mounted. Default local files
-can disappear when the instance restarts. Save any existing results before
-redeploying or switching storage. Changing the URL does not migrate data.
+For lasting results and persisted prepared blueprints, set `ATHAR_POSTGRES_URL`
+or point `ATHAR_CLINIC_DB` at a file on a mounted persistent disk. On Render,
+the app flags local SQLite because it cannot tell whether the directory is
+mounted. Default local files can disappear when the instance restarts. Save any
+existing results before redeploying or switching storage. Changing the URL does
+not migrate data.
 
 ### Two-minute walkthrough
 

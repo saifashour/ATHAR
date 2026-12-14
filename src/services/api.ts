@@ -139,6 +139,18 @@ export const atharApi = {
     });
   },
 
+  prepareBlueprints(token: string, payload: { id: string; testMode: boolean }) {
+    return apiFetch<{
+      plans: Partial<Record<Lang, unknown>>;
+      persistent: boolean;
+      storage: string;
+    }>('/api/gemini/prepare-blueprints', {
+      method: 'POST',
+      token,
+      body: payload,
+    });
+  },
+
   analyzeLearning(token: string, payload: { lang: Lang; sessions: LearnerSession[] }) {
     return apiFetch<{ text: string }>('/api/gemini/analyze-learning', {
       method: 'POST',
@@ -162,7 +174,11 @@ export const atharApi = {
   },
 
   adaptivePlan(id: string, lang: Lang, testMode: boolean, token: string | null) {
-    return apiFetch<{plan: any}>('/api/gemini/adaptive-plan', {method:'POST', token, body:{id,lang,testMode}});
+    return apiFetch<{
+      plan: any;
+      origin?: 'embedded' | 'recovered' | 'prepared' | 'local_fallback';
+      reason?: string;
+    }>('/api/gemini/adaptive-plan', {method:'POST', token, body:{id,lang,testMode}});
   },
 
   translateInitiative(id: string, lang: Lang, testMode: boolean, token: string | null) {

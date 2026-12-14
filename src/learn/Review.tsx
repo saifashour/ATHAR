@@ -1,4 +1,4 @@
-import { embedded } from './blueprint';
+import { resolveBlueprint } from './recovery';
 import type { Initiative, Lang } from '../types';
 
 export function Review({
@@ -20,11 +20,14 @@ export function Review({
       </h4>
       <p dir="auto">{i.experienceContext}</p>
       {(['ar', 'en'] as const).map((l) => {
-        const p = embedded(i, l);
+        const resolved = resolveBlueprint(i, l);
+        const p = resolved?.plan;
         return p ? (
           <details key={l} dir={l === 'ar' ? 'rtl' : 'ltr'} lang={l} className="space-y-3">
             <summary>
               {l === 'ar' ? 'العربية' : 'English'} · {p.title}
+              {resolved?.origin === 'recovered' &&
+                (l === 'ar' ? ' · نسخة استرداد موثّقة' : ' · Verified recovery edition')}
             </summary>
             <p>{p.intro}</p>
             {p.profile.map((q, k) => (

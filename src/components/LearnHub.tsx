@@ -4,7 +4,7 @@ import {Follow} from '../learn/Follow';
 import {Home,type Tab} from '../learn/Home';
 import {ids,catalog} from '../learn/catalog';
 import {Journey} from '../learn/Journey';
-import {embedded} from '../learn/blueprint';
+import { hasParallelBlueprint, resolveBlueprint } from '../learn/recovery';
 import { AdaptiveJourney } from './AdaptiveJourney.tsx';
 import type { I18nDict } from '../i18n.ts';
 import type { Initiative, Lang, LearnerSession } from '../types.ts';
@@ -65,7 +65,14 @@ export function LearnHub({tab,navigate,sessions,
 
   return <Home invite={{start:openClinic,list:clinics.filter(c=>!c.sourceId||!published.some(i=>i.id===c.sourceId)),test:testMode}} key={String(testMode)} lang={siteLang} testMode={testMode} navigate={navigate} tab={tab} open={onOpenPlayer}
     remote={published.map(i=>{
-      const fixed=embedded(i,siteLang);
-      return {id:i.id,parallel:!!embedded(i,'ar')&&!!embedded(i,'en'),title:fixed?.title||i.title,intro:fixed?.intro||i.communityNeedAddressed,lang:fixed?siteLang:i.lang};
+      const resolved=resolveBlueprint(i,siteLang);
+      const fixed=resolved?.plan;
+      return {
+        id:i.id,
+        parallel:hasParallelBlueprint(i),
+        title:fixed?.title||i.title,
+        intro:fixed?.intro||i.communityNeedAddressed,
+        lang:fixed?siteLang:i.lang,
+      };
     })}/>;
 }

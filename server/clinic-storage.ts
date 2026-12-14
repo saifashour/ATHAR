@@ -25,7 +25,7 @@ export function privateDatabase(now: () => number) {
       query = async (text, args = []) => {
         let i = 0;
         return pool.unsafe(
-          text.replace(/\?/g, () => '$' + ++i).replace(/\b(publications|results)\b/g, 'athar_clinic_$1'),
+          text.replace(/\?/g, () => '$' + ++i).replace(/\b(publications|results|blueprints)\b/g, 'athar_clinic_$1'),
           args,
         );
       };
@@ -46,6 +46,9 @@ export function privateDatabase(now: () => number) {
     );
     await query(
       'CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY, stamp BIGINT NOT NULL, body TEXT NOT NULL, receipt TEXT UNIQUE)',
+    );
+    await query(
+      'CREATE TABLE IF NOT EXISTS blueprints(key TEXT PRIMARY KEY, body TEXT NOT NULL, created BIGINT NOT NULL)',
     );
     return query;
   }

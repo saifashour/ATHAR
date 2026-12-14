@@ -36,6 +36,10 @@ type Props = {
     reviewed: boolean;
     parallel?: boolean;
   };
+  fallback?: {
+    reason: string;
+    onRetry: () => void;
+  };
 };
 const steps = ['pace', 'profile', 'before', 'interview', 'path', 'learn', 'after', 'result'];
 function fingerprint(plan: Plan) {
@@ -43,7 +47,7 @@ function fingerprint(plan: Plan) {
   for (const ch of JSON.stringify(plan)) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
   return String(hash);
 }
-export function Journey({ id, plan, lang, testMode = false, onBack, field, interview }: Props) {
+export function Journey({ id, plan, lang, testMode = false, onBack, field, interview, fallback }: Props) {
   const ar = lang === 'ar',
     t = (a: string, b: string) => (ar ? a : b);
   const key =
@@ -418,11 +422,25 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
           <h1 tabIndex={-1} ref={heading}>
             {name}
           </h1>
+          {fallback && (
+            <div role="status" className="example warm">
+              <b>
+                {t(
+                  'وضع محلي مبني على محتوى المبادرة (دون تسجيل نتيجة)',
+                  'Local source-grounded mode (results not recorded)',
+                )}
+              </b>
+              <p>{localNotice(fallback.reason, lang)}</p>
+              <button className="plain" onClick={fallback.onRetry}>
+                {t('إعادة محاولة تجهيز المسار بالذكاء الاصطناعي', 'Retry AI preparation')}
+              </button>
+            </div>
+          )}
           {program && (
             <small className="kicker">
               {t(
-                'تدريب بالذكاء الاصطناعي حسب هدفك وأدائك',
-                'AI practice tailored to your goal and baseline',
+                'مبادرة مخصّصة بالذكاء الاصطناعي حسب هدفك وأدائك',
+                'AI-personalized initiative tailored to your goal and baseline',
               )}
               {program.lang !== lang &&
                 t(' · الأنشطة الخاصة بلغة التشخيص', ' · Personal activities use your diagnostic language')}
@@ -434,8 +452,8 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
               {interview && (
                 <p>
                   {t(
-                    'نحدّد أولوياتك من إجاباتك. بعد التشخيص، يمكنك تخصيص الأمثلة والتمارين بالذكاء الاصطناعي.',
-                    'Your answers set your priorities. After the diagnostic you can personalise examples and tasks with AI.',
+                    'نحدّد أولوياتك من إجاباتك. بعد التشخيص، يمكنك تخصيص الأمثلة والأنشطة بالذكاء الاصطناعي لتناسب وضعك الفعلي.',
+                    'Your answers set your priorities. After the diagnostic, you can personalize examples and activities with AI to fit your real situation.',
                   )}
                 </p>
               )}
@@ -443,15 +461,20 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
                 <Info />
                 <span>
                   {field
-                    ? field.reviewed
+                    ? fallback
                       ? t(
-                          'راجع الفريق محتوى المسار قبل النشر.',
-                          'The team reviewed this path before publication.',
+                          'تعمل هذه المبادرة حاليًا بالتكيّف المحلي من محتواها المعتمد دون تسجيل نتيجة في مرصد الأثر.',
+                          'This initiative is currently running in local source-grounded adaptation mode without recording results to the impact dashboard.',
                         )
-                      : t('مسار مُولّد من محتوى المبادرة.', 'Path generated from initiative materials.')
+                      : field.reviewed
+                        ? t(
+                            'مبادرة مجتمعية مستمدة من خبرة بشرية معتمدة ومراجعة قبل النشر.',
+                            'Community initiative derived from approved human experience and reviewed before publication.',
+                          )
+                        : t('مسار مُولّد من محتوى المبادرة المعتمدة.', 'Path prepared from approved initiative materials.')
                     : t(
-                        'تدريب تجريبي خاص بك. لا يُرسل إلى مرصد الأثر.',
-                        'Private practice. Results are excluded from the impact dashboard.',
+                        'مبادرة تدريبية مستوحاة من الخبرات. لا تُرسل نتائجها إلى مرصد الأثر.',
+                        'Experience-inspired practice. Results stay private and are excluded from the impact dashboard.',
                       )}{' '}
                   {t('الوقت تقديري ولا يوجد مؤقت.', 'Estimates only. No timer.')}{' '}
                   {field?.onSave &&

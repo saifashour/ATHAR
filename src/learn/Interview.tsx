@@ -39,7 +39,15 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
           'I want a marketing placement at a local company where I know nobody.',
         ),
       }[id]
-    : undefined;
+    : id === 'init_1797167813557'
+      ? t(
+          'أسكن في شقة عائلية وارتفعت فاتورة الكهرباء في الشتاء مع المدافئ والكيزر، وأفكر كيف أخفضها قبل التفكير بالطاقة الشمسية.',
+          'I live in a family apartment with a high winter bill from electric heaters and a geyser, and want to lower it before considering solar.',
+        )
+      : t(
+          'صف موقفك العملي أو التحدي الذي تريد تطبيق هذه المبادرة عليه (مثل الوقت المتاح أو الإمكانيات).',
+          'Describe your real situation or constraint where you want to apply this initiative (such as time or resources).',
+        );
   useEffect(() => {
     heading.current?.focus();
     return () => {

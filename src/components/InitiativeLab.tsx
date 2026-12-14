@@ -1,4 +1,5 @@
 import {Review} from '../learn/Review';
+import { hasParallelBlueprint } from '../learn/recovery';
 import { useState } from 'react';
 import type { I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
@@ -9,6 +10,7 @@ interface InitiativeLabProps {
   lang: Lang;
   t: I18nDict;
   authToken: string;
+  testMode?: boolean;
   experiences: Experience[];
   initiatives: Initiative[];
   autoResearchExperienceId: string | null;
@@ -25,6 +27,7 @@ export function InitiativeLab({
   lang,
   t,
   authToken,
+  testMode = false,
   experiences,
   initiatives,
   autoResearchExperienceId,
@@ -37,6 +40,7 @@ export function InitiativeLab({
   onToast,
 }: InitiativeLabProps) {
   const [reviewed,approve]=useState<Record<string,boolean>>({});
+  const [preparingId, setPreparingId] = useState<string | null>(null);
   const isAr = lang === 'ar';
   const [activeExp, setActiveExp] = useState<Experience | null>(null);
   const [researchLoading, setResearchLoading] = useState(false);
@@ -185,6 +189,30 @@ export function InitiativeLab({
       await onPublishInitiative(id);
     } finally {
       setPublishingId(null);
+    }
+  };
+
+  const handlePrepareBlueprints = async (id: string) => {
+    setPreparingId(id);
+    try {
+      await atharApi.prepareBlueprints(authToken, { id, testMode });
+      onToast(
+        isAr
+          ? 'تم تجهيز وحفظ النسخة الثنائية (العربية والإنجليزية) للمبادرة على الخادم.'
+          : 'Prepared and stored bilingual (Arabic & English) blueprints on the server.',
+        'success',
+      );
+    } catch (err) {
+      onToast(
+        err instanceof Error
+          ? err.message
+          : isAr
+            ? 'تعذّر تجهيز النسخ الثنائية حاليًا.'
+            : 'Could not prepare bilingual blueprints right now.',
+        'error',
+      );
+    } finally {
+      setPreparingId(null);
     }
   };
 
@@ -460,8 +488,8 @@ export function InitiativeLab({
                       >
                         {isPub
                           ? isAr
-                            ? 'منشورة في «أريد أن أتعلم»'
-                            : 'Published in I Want to Learn'
+                            ? 'منشورة في المبادرات الإلكترونية'
+                            : 'Published in Online Initiatives'
                           : isAr
                             ? 'بانتظار الاعتماد البشري'
                             : 'Pending Human Review'}
@@ -479,6 +507,22 @@ export function InitiativeLab({
                       >
                         {isAr ? 'معاينة وتجربة' : 'Preview'}
                       </button>
+                      {!hasParallelBlueprint(init) && (
+                        <button
+                          type="button"
+                          disabled={preparingId === init.id}
+                          onClick={() => void handlePrepareBlueprints(init.id)}
+                          className="px-4 py-2 rounded-xl border border-emeraldBrand/35 hover:bg-emeraldBrand/15 disabled:opacity-60 text-emeraldBrand text-xs font-bold transition-all"
+                        >
+                          {preparingId === init.id
+                            ? isAr
+                              ? 'جارٍ تجهيز المسار...'
+                              : 'Preparing blueprint...'
+                            : isAr
+                              ? 'تجهيز النسخة الثنائية'
+                              : 'Prepare bilingual blueprint'}
+                        </button>
+                      )}
                       {!isPub ? (
                         <button
                           type="button"
@@ -491,7 +535,7 @@ export function InitiativeLab({
                               ? 'جارٍ النشر...'
                               : 'Publishing...'
                             : isAr
-                              ? 'اعتماد ونشر في «أريد أن أتعلم»'
+                              ? 'اعتماد ونشر في المبادرات الإلكترونية'
                               : 'Approve & Publish'}
                         </button>
                       ) : (

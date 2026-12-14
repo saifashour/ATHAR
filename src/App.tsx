@@ -581,6 +581,7 @@ function AtharWorkspace() {
               lang={lang}
               t={t}
               authToken={authToken}
+              testMode={testMode}
               experiences={experiences}
               initiatives={initiatives}
               autoResearchExperienceId={autoResearchExpId}

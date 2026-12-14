@@ -232,7 +232,9 @@ export function Home({
                   <div className="meta">
                     <span>
                       {c.local ? <GraduationCap /> : <Users />}
-                      {c.local ? t('تدريب مستوحى من الخبرات', 'Experience-inspired practice') : t('خبرة مجتمعية', 'Community')}
+                      {c.local
+                        ? t('تدريب مستوحى من الخبرات', 'Experience-inspired practice')
+                        : t('مبادرة مجتمعية', 'Community initiative')}
                     </span>
                     <span>
                       {c.local ? (
@@ -257,7 +259,7 @@ export function Home({
                   {!p && (
                     <strong className="resume">
                       <Play />
-                      {t('ابدأ التعلّم', 'Start learning')}
+                      {t('ابدأ المبادرة', 'Start initiative')}
                     </strong>
                   )}
                   {p && (

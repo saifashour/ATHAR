@@ -1,13 +1,18 @@
 import 'dotenv/config';
 import express from 'express';
 import {providerStatus} from './server/providerStatus.ts';
-import { clinicRouter } from './server/clinic.ts';
+import { clinicRouter, configured as geminiConfigured } from './server/clinic.ts';
+import { privateDatabase } from './server/clinic-storage.ts';
+import { releaseId } from './server/revision.ts';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { initiativeTextFields } from './src/utils/initiativeTranslation.ts';
+import { validatePlan } from './src/utils/adaptiveEngine.js';
 import { generatePlan,translatePlan } from './server/plans.ts';
 import {embedded} from './src/learn/blueprint.ts';
+import {resolveBlueprint, synthesizeSourcePlan} from './src/learn/recovery.ts';
+import {edition} from './src/learn/personal.ts';
 import {checkRequest,personalize,InterviewError} from './server/personal.ts';
 import {catalog,ids as sampleIds} from './src/learn/catalog.ts';
 import type {Plan} from './src/learn/model.ts';
@@ -35,7 +40,6 @@ import {
   runGeminiDiagnostics,
   runMentorChat,
   translateInitiativeFields,
-
 } from './server/gemini.ts';
 import type { AudioClipInput } from './server/gemini.ts';
 
@@ -43,7 +47,43 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '25mb' }));
+
+const blueprintStore = privateDatabase(Date.now);
+
+async function readStoredBlueprint(key: string, componentCount: number): Promise<Plan | undefined> {
+  if (!blueprintStore.enabled) return undefined;
+  try {
+    const [row] = await blueprintStore.query('SELECT body FROM blueprints WHERE key=?', [key]);
+    if (!row?.body) return undefined;
+    return validatePlan(JSON.parse(String(row.body)), componentCount) as Plan;
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeStoredBlueprint(key: string, plan: Plan): Promise<void> {
+  if (!blueprintStore.enabled) return;
+  try {
+    await blueprintStore.query(
+      'INSERT INTO blueprints(key,body,created) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body, created=excluded.created',
+      [key, JSON.stringify(plan), Date.now()],
+    );
+  } catch {
+    // Best-effort persistence; never block learners if local storage is unavailable
+  }
+}
+
+app.get('/api/health', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    revision: releaseId(process.env, 'clinic-v1'),
+    configured: geminiConfigured(),
+    storage: blueprintStore.kind,
+  });
+});
 
 // Simple in-memory rate limiter for public AI endpoints
 const publicRateMap = new Map<string, { count: number; resetAt: number }>();
@@ -269,14 +309,34 @@ app.post('/api/gemini/generate-initiative', requireVolunteerAuth, async (req, re
     if(!Array.isArray(built.components)||!built.components.length)throw Error('Empty initiative');
     built.components=built.components.slice(0,5);
     // Generate once for review, never once per participant. Preserve original content on provider failures.
-    try{
-      const plan=await generatePlan({...built,expertRules:req.body.experience.tacitKnowledge?.goldenRules||[]},lang);
-      const plans:Record<string,unknown>={[lang]:plan};
-      built.components[0].learningPlans=plans;
-      const other=lang==='ar'?'en':'ar';
-      plans[other]=await translatePlan(plan,built.components.length,other);
-    }catch{console.warn('[adaptive] One or more editions need on-demand generation.')}
-    res.json({ initiative: built });
+    const plans: Record<string, Plan> = {};
+    let blueprintReason: string | undefined;
+    try {
+      const plan = await generatePlan(
+        { ...built, expertRules: req.body.experience.tacitKnowledge?.goldenRules || [] },
+        lang,
+      );
+      plans[lang] = plan;
+      built.components[0].learningPlans = plans;
+      const other = lang === 'ar' ? 'en' : 'ar';
+      try {
+        plans[other] = await translatePlan(plan, built.components.length, other);
+      } catch (translateErr) {
+        blueprintReason = providerStatus(translateErr);
+        console.warn('[adaptive] Secondary language blueprint deferred:', blueprintReason);
+      }
+    } catch (planErr) {
+      blueprintReason = providerStatus(planErr);
+      console.warn('[adaptive] Base blueprint needs preparation:', blueprintReason);
+    }
+    res.json({
+      initiative: built,
+      blueprintStatus: {
+        ar: Boolean(plans.ar),
+        en: Boolean(plans.en),
+        ...(blueprintReason ? { reason: blueprintReason } : {}),
+      },
+    });
   } catch (err) {
     sendApiError(res, err, 'Dynamic initiative generation failed.');
   }
@@ -324,13 +384,95 @@ function decodeFirestoreValue(value: any): any {
   if (value.mapValue) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([k,v]) => [k, decodeFirestoreValue(v)]));
   return undefined;
 }
+async function loadInitiativeDoc(id: string, testMode: boolean): Promise<Initiative | null> {
+  const cfg = JSON.parse(readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8'));
+  const collection = testMode ? 'athar_test_initiatives' : 'athar_prod_initiatives';
+  const url =
+    'https://firestore.googleapis.com/v1/projects/' +
+    encodeURIComponent(cfg.projectId) +
+    '/databases/' +
+    encodeURIComponent(cfg.firestoreDatabaseId) +
+    '/documents/' +
+    collection +
+    '/' +
+    encodeURIComponent(id) +
+    '?key=' +
+    encodeURIComponent(cfg.apiKey);
+  const remote = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!remote.ok) return null;
+  const doc = (await remote.json()) as { fields?: Record<string, unknown> };
+  return decodeFirestoreValue({ mapValue: { fields: doc.fields || {} } }) as Initiative;
+}
+
+function blueprintContent(init: Initiative) {
+  return {
+    title: init.title,
+    targetAudience: init.targetAudience,
+    communityNeedAddressed: init.communityNeedAddressed,
+    expertRules: init.experienceContext,
+    components: init.components.map(({ learningPlans, ...rest }) => rest),
+  };
+}
+
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_k, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
+function blueprintKey(testMode: boolean, id: string, lang: 'ar' | 'en', content: unknown) {
+  return createHash('sha256')
+    .update(canonicalJson([testMode, id, lang, content]))
+    .digest('hex');
+}
+
 // Reusable, quota-bounded blueprint. No learner answers or identity sent to Gemini.
-const adaptiveCache = new Map<string, Promise<any>>();
+const adaptiveCache = new Map<string, Promise<Plan>>();
 let adaptiveWindow = 0;
 let adaptiveRequests = 0;
 let personalWindow = 0;
 let personalCount = 0;
 let personalRunning = 0;
+
+app.post('/api/gemini/prepare-blueprints', requireVolunteerAuth, async (req, res) => {
+  try {
+    const id = req.body?.id;
+    const testMode = req.body?.testMode === true;
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+      res.status(400).json({ error: 'Invalid initiative ID.' });
+      return;
+    }
+    const init = await loadInitiativeDoc(id, testMode);
+    if (!init || init.id !== id || !Array.isArray(init.components) || !init.components.length) {
+      res.status(404).json({ error: 'Initiative unavailable.' });
+      return;
+    }
+    const content = blueprintContent(init);
+    const primaryLang: 'ar' | 'en' = init.lang === 'en' ? 'en' : 'ar';
+    const secondaryLang: 'ar' | 'en' = primaryLang === 'ar' ? 'en' : 'ar';
+    const out: Partial<Record<'ar' | 'en', Plan>> = {};
+    const primaryResolved =
+      resolveBlueprint(init, primaryLang)?.plan ||
+      (await readStoredBlueprint(blueprintKey(testMode, id, primaryLang, content), init.components.length));
+    const primaryPlan = primaryResolved || (await generatePlan(content, primaryLang));
+    out[primaryLang] = primaryPlan;
+    await writeStoredBlueprint(blueprintKey(testMode, id, primaryLang, content), primaryPlan);
+
+    const secondaryResolved =
+      resolveBlueprint(init, secondaryLang)?.plan ||
+      (await readStoredBlueprint(blueprintKey(testMode, id, secondaryLang, content), init.components.length));
+    const secondaryPlan =
+      secondaryResolved || (await translatePlan(primaryPlan, init.components.length, secondaryLang));
+    out[secondaryLang] = secondaryPlan;
+    await writeStoredBlueprint(blueprintKey(testMode, id, secondaryLang, content), secondaryPlan);
+
+    res.json({ plans: out, persistent: blueprintStore.enabled, storage: blueprintStore.kind });
+  } catch (err) {
+    sendApiError(res, err, 'Could not prepare bilingual blueprints.');
+  }
+});
 
 export async function adaptiveHandler(req: express.Request, res: express.Response, individual: boolean) {
   if (individual) res.set('Cache-Control', 'no-store');
@@ -353,9 +495,14 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
       res.status(403).json({ error: 'Team authentication required.' });
       return;
     }
-    async function respond(plan: Plan, source?: Initiative) {
+    async function respond(
+      plan: Plan,
+      source?: Initiative,
+      origin: 'embedded' | 'recovered' | 'prepared' | 'local_fallback' = 'prepared',
+      reason?: string,
+    ) {
       if (!individual) {
-        res.json({ plan });
+        res.json({ plan, origin, ...(reason ? { reason } : {}) });
         return;
       }
       const now = Date.now();
@@ -378,28 +525,12 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
       await respond(catalog(lang)[n]);
       return;
     }
-    const cfg = JSON.parse(readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8'));
-    const collection = testMode ? 'athar_test_initiatives' : 'athar_prod_initiatives';
-    const url =
-      'https://firestore.googleapis.com/v1/projects/' +
-      encodeURIComponent(cfg.projectId) +
-      '/databases/' +
-      encodeURIComponent(cfg.firestoreDatabaseId) +
-      '/documents/' +
-      collection +
-      '/' +
-      encodeURIComponent(id) +
-      '?key=' +
-      encodeURIComponent(cfg.apiKey);
-    const remote = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!remote.ok) {
-      res.status(503).json({ error: 'Unable to load initiative.' });
+    const init = await loadInitiativeDoc(id, testMode);
+    if (!init) {
+      res.status(503).json({ error: 'provider_network' });
       return;
     }
-    const doc = (await remote.json()) as { fields?: Record<string, unknown> };
-    const init = decodeFirestoreValue({ mapValue: { fields: doc.fields || {} } }) as Initiative;
     if (
-      !init ||
       init.id !== id ||
       (init.status !== 'published' && !volunteer) ||
       !Array.isArray(init.components) ||
@@ -408,27 +539,37 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
       res.status(404).json({ error: 'Initiative unavailable.' });
       return;
     }
-    const reviewed = embedded(init, lang);
-    if (reviewed) {
-      await respond(reviewed, init);
+    const resolved = resolveBlueprint(init, lang);
+    if (resolved) {
+      await respond(resolved.plan, init, resolved.origin);
       return;
     }
-    const sourcePlan = embedded(init, init.lang);
-    const content = {
-      title: init.title,
-      targetAudience: init.targetAudience,
-      communityNeedAddressed: init.communityNeedAddressed,
-      expertRules: init.experienceContext,
-      components: init.components.map(({ learningPlans, ...rest }) => rest),
-    };
+    const content = blueprintContent(init);
     const serialized = JSON.stringify(content);
     if (serialized.length > 65000) {
       res.status(400).json({ error: 'Initiative exceeds size limit.' });
       return;
     }
-    const key = createHash('sha256')
-      .update(JSON.stringify([testMode, id, lang, content]))
-      .digest('hex');
+    const key = blueprintKey(testMode, id, lang, content);
+    const persisted = await readStoredBlueprint(key, init.components.length);
+    if (persisted) {
+      await respond(persisted, init, 'prepared');
+      return;
+    }
+    // If a learner is already on a source-grounded fallback plan, allow Gemini
+    // personalization directly against that base plan without blocking on blueprint regeneration.
+    if (individual) {
+      const fallbackPlan = synthesizeSourcePlan(init, lang);
+      if (req.body.edition === edition(fallbackPlan)) {
+        await respond(fallbackPlan, init, 'local_fallback');
+        return;
+      }
+    }
+    const otherLang: 'ar' | 'en' = lang === 'ar' ? 'en' : 'ar';
+    const sourcePlan =
+      embedded(init, init.lang) ||
+      resolveBlueprint(init, otherLang)?.plan ||
+      (await readStoredBlueprint(blueprintKey(testMode, id, otherLang, content), init.components.length));
     let pending = adaptiveCache.get(key);
     if (!pending) {
       const now = Date.now();
@@ -437,13 +578,22 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
         adaptiveRequests = 0;
       }
       if (adaptiveRequests >= 3) {
-        res.status(429).json({ error: 'Adaptive plans are busy. Try again shortly.' });
+        if (!individual) {
+          await respond(synthesizeSourcePlan(init, lang), init, 'local_fallback', 'busy');
+          return;
+        }
+        res.status(429).json({ error: 'busy' });
         return;
       }
       adaptiveRequests++;
-      pending = sourcePlan
-        ? translatePlan(sourcePlan, init.components.length, lang)
-        : generatePlan(content, lang);
+      pending = (
+        sourcePlan
+          ? translatePlan(sourcePlan, init.components.length, lang)
+          : generatePlan(content, lang)
+      ).then(async (builtPlan) => {
+        await writeStoredBlueprint(key, builtPlan);
+        return builtPlan;
+      });
       adaptiveCache.set(key, pending);
       const current = pending;
       void current.catch(() => {
@@ -454,7 +604,15 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
         if (oldest !== undefined) adaptiveCache.delete(oldest);
       }
     }
-    await respond(await pending, init);
+    try {
+      await respond(await pending, init, 'prepared');
+    } catch (planErr) {
+      if (!individual) {
+        await respond(synthesizeSourcePlan(init, lang), init, 'local_fallback', providerStatus(planErr));
+        return;
+      }
+      throw planErr;
+    }
   } catch (err) {
     if (individual) {
       // Do not log model errors that could include the learner's text.
@@ -462,7 +620,8 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
       else {const code=providerStatus(err);res.status(code==='provider_quota'?429:503).json({error:code});}
       return;
     }
-    sendApiError(res, err, 'Adaptive plan unavailable. Original initiative remains available.');
+    const code = providerStatus(err);
+    res.status(code === 'provider_quota' ? 429 : 503).json({ error: code });
   }
 }
 app.post('/api/gemini/adaptive-plan', (req, res) => adaptiveHandler(req, res, false));
