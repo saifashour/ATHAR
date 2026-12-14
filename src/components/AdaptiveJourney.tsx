@@ -14,7 +14,6 @@ type Props = {
   refChainId: string | null;
   onSave: (s: LearnerSession) => Promise<void>;
   onBack: () => void;
-  onClassic: () => void;
   onPass: () => void;
 };
 const cached = new Map<string, Plan>();
@@ -94,8 +93,8 @@ export function AdaptiveJourney(p: Props) {
           <p role="status">
             {failed
               ? ar
-                ? 'تعذّر تجهيز المسار. يمكنك فتح المحتوى الأصلي أو إعادة المحاولة.'
-                : 'Path unavailable. Open the original content or retry.'
+                ? 'تعذّر تجهيز المسار الشخصي. أعد المحاولة، أو اقرأ ملخص الخبرة أدناه دون تسجيل نتيجة.'
+                : 'The personal path is unavailable. Retry, or read the source summary below without recording a result.'
               : ar
                 ? 'نجهّز أنشطة من الخبرة الميدانية…'
                 : 'Preparing activities from field experience…'}
@@ -105,9 +104,16 @@ export function AdaptiveJourney(p: Props) {
               {ar ? 'إعادة المحاولة' : 'Retry'}
             </button>
           )}
-          <button className="plain" onClick={p.onClassic}>
-            {ar ? 'المحتوى الأصلي' : 'Original content'}
-          </button>
+          {failed && (
+            <details className="example">
+              <summary>{ar ? 'ملخص المبادرة' : 'Initiative summary'}</summary>
+              <p dir="auto">{i.communityNeedAddressed}</p>
+              {i.components.map((c, idx) => <div key={idx} className="stack">
+                <h2 dir="auto">{c.title}</h2>
+                <p dir="auto">{c.instruction}</p>
+              </div>)}
+            </details>
+          )}
           <button className="plain" onClick={p.onBack}>
             {ar ? 'المبادرات' : 'Initiatives'}
           </button>
@@ -125,7 +131,6 @@ export function AdaptiveJourney(p: Props) {
       field={{
         title: i.title,
         source: i.components.map((c) => c.title),
-        onClassic: p.onClassic,
         onPass: p.onPass,
         refChainId: p.refChainId,
         onSave: i.status === 'published' && (!p.token || p.testMode) ? p.onSave : undefined,
