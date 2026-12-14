@@ -1,7 +1,7 @@
 import { Interview } from './Interview';
 import { practiceUnit, localNotice } from './personal';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Download, RefreshCcw, BookOpen, Lightbulb, LibraryBig, Share2, Info } from 'lucide-react';
+import { Download, RefreshCcw, Lightbulb, LibraryBig, Share2, Info } from 'lucide-react';
 import type { Lang, LearnerSession } from '../types';
 import { ids } from './catalog';
 import { Dialog, Listen, Dictate } from './Access';
@@ -29,7 +29,6 @@ type Props = {
   interview?: { token: string | null };
   field?: {
     source: string[];
-    onClassic: () => void;
     onPass: () => void;
     onSave?: (s: LearnerSession) => Promise<void>;
     title: string;
@@ -381,12 +380,6 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
     <section className="ath journey" lang={lang} dir={ar ? 'rtl' : 'ltr'}>
       <div className="line">
         {backButton()}
-        {field && (
-          <button className="plain" onClick={field.onClassic}>
-            <BookOpen />
-            {t('المحتوى الأصلي', 'Original content')}
-          </button>
-        )}
         {phase !== 'pace' && (
           <button className="plain" onClick={() => ask(true)} disabled={saving === 'sending'}>
             <RefreshCcw />
