@@ -19,7 +19,7 @@ team portal, Gemini or field reporting. Practice results stay in the current tab
 Explore is the default. The public catalogue contains published initiatives and
 practice activities. A reviewed open-response activity has a **?lesson=** link.
 Earlier **?clinic=** links no longer start interviews. Publishing a lesson requires
-a separate approval. Linking an existing initiative keeps its original route.
+a separate approval. When an approved lesson is linked to a published initiative, the public shelf shows only the canonical initiative; direct lesson links and existing follow-ups remain supported.
 
 **Team portal** requires the server access code. Only the team can capture
 interviews, simulate follow-up questions, author activities and open detailed
@@ -126,7 +126,7 @@ until reviewed. Never use a synthetic evaluation as a field outcome.
    unpublished and generate a corrected version. A check records acknowledgement
    in the current UI before publication. It does not verify the contributor’s identity.
    Missing editions are marked as generated on demand. For older initiatives,
-   when AI is unavailable the original material is still accessible.
+   when AI is unavailable a source summary remains accessible in the same interface, without generating a score. The legacy player is no longer available.
 4. Open the initiative as a learner. Choose the time budget, goal and obstacle.
    Answer one baseline scenario for every skill. A wrong or unsure answer takes
    priority over profile preferences. Ties use the ranked profile selections.
@@ -151,8 +151,7 @@ until reviewed. Never use a synthetic evaluation as a field outcome.
 
 The adaptive record contains scores, counts and missed skill titles inside the
 existing identifiedGap string. Profile answers, practice attempts and the final
-draft are not written to that record. Legacy text submissions and AI mentoring
-retain their separate server flows. Do not collect sensitive personal material.
+draft are not written to that record. Legacy text submissions and AI mentoring endpoints retain their separate server flows for compatibility; the old learner player no longer links to them. Do not collect sensitive personal material.
 The existing Firestore rules permit public reads and client-created records.
 Review access and consent before field deployment. The portal alone does not
 secure direct database access. Follow-ups are self-reports, not authenticated
