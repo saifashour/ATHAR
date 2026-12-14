@@ -1,8 +1,5 @@
 import { randomBytes, createHash, randomInt } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { privateDatabase, seal, unseal } from './clinic-storage.ts';
 import { Router } from 'express';
 import { verifySessionToken, extractBearerToken } from './auth.ts';
 import { clinicModel } from './gemini.ts';
@@ -21,7 +18,7 @@ import type { Lang } from '../src/types.ts';
 
 const token = () => randomBytes(28).toString('base64url');
 const hash = (v: string) => createHash('sha256').update(v).digest('hex');
-const validity = 90 * 86400000;
+
 type Publication = Listing & { book: Blueprint; test: boolean };
 type Run = {
   book: Blueprint;
@@ -51,12 +48,6 @@ export function configured() {
   const key = process.env.GEMINI_API_KEY?.trim();
   return !!key && key !== 'MY_GEMINI_API_KEY';
 }
-function location() {
-  if (process.env.ATHAR_CLINIC_DB) return process.env.ATHAR_CLINIC_DB;
-  const folder = join(homedir(), '.athar-data');
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  return join(folder, 'clinic.sqlite');
-}
 export function clinicRouter(generate?: Generator, now = Date.now) {
   const router = Router();
   const revision =
@@ -70,18 +61,11 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
     ]
       .find((v) => v && /^[a-zA-Z0-9._-]+$/.test(v))
       ?.slice(0, 12) || 'clinic-v1';
-  let conn: DatabaseSync;
-  function sql() {
-    if (!conn) {
-      const file = location();
-      if (file !== ':memory:') check(!resolve(file).startsWith(resolve('dist') + '/'));
-      conn = new DatabaseSync(file);
-      conn.exec(`PRAGMA busy_timeout=3000;
-   CREATE TABLE IF NOT EXISTS publications(id TEXT PRIMARY KEY,body TEXT NOT NULL);
-   CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY, stamp INTEGER NOT NULL, body TEXT NOT NULL, receipt TEXT UNIQUE);`);
-    }
-    conn.prepare('DELETE FROM results WHERE stamp < ?').run(now() - validity);
-    return conn;
+  const { query, enabled, kind } = privateDatabase(now);
+  const portable = !!process.env.VERCEL;
+  function screen(run: Run) {
+    if (!portable || ['result', 'pending'].includes(run.panel.stage)) return run.panel;
+    return { ...run.panel, continuation: seal({ ...run, working: false }) };
   }
   const live = new Map<string, Run>();
   const openings = new Map<string, string>();
@@ -89,29 +73,34 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
     for (const [id, r] of live) if (now() - r.start > 45 * 60000) live.delete(id);
     for (const [key, id] of openings) if (!live.has(id)) openings.delete(key);
   }
-  if (!generate)
-    setInterval(() => {
-      purge();
-      if (conn) conn.prepare('DELETE FROM results WHERE stamp < ?').run(now() - validity);
-    }, 60000).unref();
-  const get = (id: string): Publication | undefined => {
-    const row = sql().prepare('SELECT body FROM publications WHERE id=?').get(id);
+  if (!generate && !portable) setInterval(purge, 60000).unref();
+  const get = async (id: string): Promise<Publication | undefined> => {
+    const [row] = await query('SELECT body FROM publications WHERE id=?', [id]);
     return row && JSON.parse(String(row.body));
   };
-  const publications = (): Publication[] =>
-    sql()
-      .prepare('SELECT body FROM publications ORDER BY rowid DESC')
-      .all()
-      .map((r) => JSON.parse(String(r.body)));
-  const put = (id: string, update: (r: Row) => void, receipt?: string | null) => {
-    const result = sql().prepare('SELECT body FROM results WHERE id=?').get(id);
+  const publications = async (): Promise<Publication[]> =>
+    enabled
+      ? (await query('SELECT body FROM publications ORDER BY rowid DESC')).map((r) =>
+          JSON.parse(String(r.body)),
+        )
+      : [];
+  const put = async (
+    id: string,
+    update: (r: Row) => void | Promise<void>,
+    receipt?: string | null,
+    expected?: string,
+  ) => {
+    const [result] = await query('SELECT body,receipt FROM results WHERE id=?', [id]);
     check(result, 404);
+    if (expected !== undefined) check(result.receipt === expected, 404);
     const r: Row = JSON.parse(String(result.body));
-    update(r);
-    if (receipt === undefined)
-      sql().prepare('UPDATE results SET body=? WHERE id=?').run(JSON.stringify(r), id);
-    else
-      sql().prepare('UPDATE results SET body=?,receipt=? WHERE id=?').run(JSON.stringify(r), receipt, id);
+    await update(r);
+    const key = receipt === undefined ? (result.receipt as string | null) : receipt;
+    const written = await query(
+      "UPDATE results SET body=?,receipt=? WHERE id=? AND body=? AND COALESCE(receipt,'')=? RETURNING id",
+      [JSON.stringify(r), key, id, String(result.body), String(result.receipt || '')],
+    );
+    check(written.length === 1, 409);
   };
   let concurrent = 0;
   const canGenerate = () => !!generate || configured();
@@ -119,7 +108,9 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
     res.set('Cache-Control', 'private, no-store');
     next();
   });
-  router.get('/status', (_req, res) => res.json({ configured: canGenerate(), build: 'full', revision }));
+  router.get('/status', (_req, res) =>
+    res.json({ configured: canGenerate(), build: 'full', revision, storage: kind }),
+  );
   router.post('/:op', async (req, res) => {
     const op = req.params.op,
       b = req.body || {};
@@ -143,9 +134,7 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
       }
       if (op === 'catalog') {
         return reply(
-          publications()
-            .filter((x) => x.test === test)
-            .map(({ book, test, ...item }) => item),
+          (await publications()).filter((x) => x.test === test).map(({ book, test, ...item }) => item),
         );
       }
       if (op === 'draft') return reply(await ai.design(learnerText(b.incident, 4800)));
@@ -157,20 +146,19 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
         const version = hash(JSON.stringify([book, lang, sourceId, test])).slice(0, 16);
         const listing: Listing = { id: 'clinic_' + version, lang, title: book.title, version, sourceId };
         const pub: Publication = { ...listing, book, test };
-        sql()
-          .prepare('INSERT OR IGNORE INTO publications(id,body) VALUES(?,?)')
-          .run(pub.id, JSON.stringify(pub));
+        await query('INSERT INTO publications(id,body) VALUES(?,?) ON CONFLICT(id) DO NOTHING', [
+          pub.id,
+          JSON.stringify(pub),
+        ]);
         return reply(listing);
       }
       if (op === 'report' || op === 'brief') {
         const group = new Set(
-          publications()
+          (await publications())
             .filter((p) => p.test === test && (!b.id || b.id === p.id))
             .map((p) => p.id),
         );
-        const rows: Row[] = sql()
-          .prepare('SELECT body FROM results ORDER BY stamp DESC')
-          .all()
+        const rows: Row[] = (await query('SELECT body FROM results ORDER BY stamp DESC'))
           .map((r) => JSON.parse(String(r.body)) as Row)
           .filter((r) => group.has(r.program));
         const stats = summarise(rows, now());
@@ -192,8 +180,8 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
       }
       if (op === 'review') {
         const id = clean(b.id, 80);
-        put(id, (r) => {
-          check(get(r.program)?.test === test, 403);
+        await put(id, async (r) => {
+          check((await get(r.program))?.test === test, 403);
           if (b.action === 'acknowledge') {
             check(r.appeal, 409);
             delete r.appeal;
@@ -205,20 +193,24 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
         return reply({ ok: true });
       }
       if (op === 'follow' || op === 'revoke' || op === 'appeal') {
-        const result = sql()
-          .prepare('SELECT id,body FROM results WHERE receipt=?')
-          .get(hash(clean(b.key, 90)));
+        const receipt = hash(clean(b.key, 90));
+        const [result] = await query('SELECT id,body FROM results WHERE receipt=?', [receipt]);
         check(result, 404);
         const row: Row = JSON.parse(String(result.body));
         if (op === 'revoke') {
-          put(row.id, () => {}, null);
+          await put(row.id, () => {}, null, receipt);
           return reply({ ok: true });
         }
         if (op === 'appeal') {
           check(!row.appeal, 409);
-          put(row.id, (r) => {
-            r.appeal = learnerText(b.reason, 450);
-          });
+          await put(
+            row.id,
+            (r) => {
+              r.appeal = learnerText(b.reason, 450);
+            },
+            undefined,
+            receipt,
+          );
           return reply({ ok: true });
         }
         check(row.finished, 404);
@@ -227,14 +219,20 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
             due: row.finished + delay,
             eligible: now() >= row.finished + delay,
             done: !!row.reply,
-            title: get(row.program)?.title,
+            title: (await get(row.program))?.title,
           });
         check(!row.reply && now() >= row.finished + delay, 409);
         check(['yes', 'no'].includes(b.reply));
-        put(row.id, (r) => {
-          r.reply = b.reply;
-          if (b.reply === 'yes' && b.proof && b.share === true) r.proof = learnerText(b.proof, 650);
-        });
+        await put(
+          row.id,
+          (r) => {
+            check(!r.reply, 409);
+            r.reply = b.reply;
+            if (b.reply === 'yes' && b.proof && b.share === true) r.proof = learnerText(b.proof, 650);
+          },
+          undefined,
+          receipt,
+        );
         return reply({ ok: true });
       }
       if (op === 'begin') {
@@ -248,13 +246,13 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
           check(
             current.program === b.id &&
               current.panel.lang === lang &&
-              (!current.program.startsWith('clinic_') || get(current.program)?.test === test),
+              (!current.program.startsWith('clinic_') || (await get(current.program))?.test === test),
             409,
           );
-          return reply(current.panel);
+          return reply(screen(current));
         }
         const id = clean(b.id, 80);
-        const publication = id === demo ? null : get(id);
+        const publication = id === demo ? null : await get(id);
         if (id !== demo) check(publication && publication.test === test, 404);
         const book = publication?.book || internship(lang);
         const order = randomInt(2);
@@ -297,16 +295,26 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
             edition: panel.version,
             order,
           };
-          sql()
-            .prepare('INSERT INTO results(id,stamp,body) VALUES(?,?,?)')
-            .run(row.id, start, JSON.stringify(row));
+          await query('INSERT INTO results(id,stamp,body) VALUES(?,?,?)', [
+            row.id,
+            start,
+            JSON.stringify(row),
+          ]);
         }
         live.set(sid, run);
         openings.set(nonce, sid);
-        return reply(panel);
+        return reply(screen(run));
       }
       const sid = clean(b.sid, 100);
-      const run = live.get(sid);
+      let run = live.get(sid);
+      if (portable && op === 'step' && (!run || b.seq > run.panel.seq)) {
+        const recovered = unseal<Run>(b.continuation);
+        check(recovered && recovered.panel.sid === sid && now() - recovered.start < 45 * 60000, 410);
+        check(!run?.working, 409);
+        run = recovered;
+        live.set(sid, run);
+      }
+      if (op === 'end' && !run) return reply({ ok: true });
       check(run, 410);
       if (op === 'end') {
         live.delete(sid);
@@ -316,7 +324,7 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
       check(!run.working, 409);
       const prior = run.panel;
       const fingerprint = hash(JSON.stringify([b.seq, b.answer]));
-      if (prior.seq === b.seq + 1 && run.duplicate === fingerprint) return reply(prior);
+      if (prior.seq === b.seq + 1 && run.duplicate === fingerprint) return reply(screen(run));
       check(prior.seq === b.seq && run.model === clinicModel() && lang === prior.lang, 409);
       check(!['result', 'pending'].includes(prior.stage), 409);
       const a = learnerText(b.answer);
@@ -406,7 +414,7 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
                 const key = token(),
                   end = now();
                 check(live.has(sid), 410);
-                put(
+                await put(
                   hash(sid),
                   (r) => {
                     check(!r.finished, 409);
@@ -434,7 +442,7 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
         check(live.has(sid), 410);
         run.panel = next;
         run.duplicate = fingerprint;
-        return reply(next);
+        return reply(screen(run));
       } finally {
         run.working = false;
       }

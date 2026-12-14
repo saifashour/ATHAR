@@ -23,6 +23,7 @@ export type Lesson = { example: string; task: string; why: string; action: strin
 export type Stage =
   'baseline' | 'probe' | 'lesson' | 'feedback' | 'challenge' | 'clarify' | 'result' | 'pending';
 export interface Screen {
+  continuation?: string;
   sid: string;
   seq: number;
   stage: Stage;

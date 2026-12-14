@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci --include=dev",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/athar.mjs": {
+      "includeFiles": "{server.ts,server/**/*.ts,src/clinic/core.ts,src/learn/*.ts,src/utils/*.ts,src/utils/*.js,src/types.ts,firebase-applet-config.json}",
+      "maxDuration": 160
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/athar?route=:path*" }
+  ]
+}

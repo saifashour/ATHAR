@@ -176,3 +176,21 @@ Compare the follow-up, concrete examples, tasks and action plan. Confirm a
 different decision follows an incorrect answer. Verify the transfer questions
 remain stable. Test service unavailability by running locally without a key,
 then choose the base activities to complete the exercise without AI.
+
+## Vercel deployment
+
+The root vercel.json builds the full Vite app and rewrites API calls to the Express
+adapter in api/athar.mjs. Use Node 24. The server-only settings are GEMINI_API_KEY
+for assessment, TEAM_ACCESS_CODE for team sign-in, a long random SESSION_SECRET
+shared across instances and ATHAR_POSTGRES_URL for persistent field data. Use a
+private TLS Postgres database with permission to create the two athar_clinic tables.
+Keep preview and production databases separate. The local SQLite path is ignored
+on Vercel. Without a configured database Vercel permits practice, while saving field
+initiatives is disabled. The status route reports the storage mode without secrets.
+
+On Vercel the tab carries an encrypted, authenticated continuation that expires
+45 minutes after starting. This lets interviews move between short-lived instances.
+It is still important to clear shared devices. Production records use conditional
+writes for completion and replies. Each deployment's data is independent of older
+SQLite files. Expired records are removed on database access. The server does not
+automatically move any earlier data or provision paid services.

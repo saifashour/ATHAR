@@ -3,7 +3,7 @@ import { Check, ClipboardList, Download, Mic, RefreshCcw } from 'lucide-react';
 import type { Initiative, Lang } from '../types';
 import { Dictate } from '../learn/Access';
 import { scrub } from '../learn/personal';
-import { clinic, download, linkTo, useCatalog } from './client';
+import { clinic, download, linkTo, useCatalog, useStatus } from './client';
 import type { Blueprint, Listing, Stats } from './core';
 type Team = { token: string; lang: Lang; test: boolean };
 type Report = { stats: Stats; queue: { id: string; appeal?: string; proof?: string; review?: string }[] };
@@ -19,6 +19,7 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
     [source, link] = useState(''),
     [saved, publish] = useState<Listing>();
   const [edition, updated] = useState(0);
+  const service = useStatus();
   const published = useCatalog(test, token, edition);
   const prompts = [
     t('شو صار، وشو كان القرار الصعب؟', 'What happened and what made the decision hard?'),
@@ -79,6 +80,14 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
           'Get the contributor’s permission. Send only a redacted incident to Gemini. Learners will see the approved rule.',
         )}
       </p>
+      {service?.storage === 'practice' && (
+        <p role="status" className="clinic-warning">
+          {t(
+            'التدريب متاح. لنشر المقابلات وحفظ المتابعة اضبط ATHAR_POSTGRES_URL على الخادم.',
+            'Practice is available. Set ATHAR_POSTGRES_URL on the server to publish field interviews and record follow-up.',
+          )}
+        </p>
+      )}
       <fieldset className="stack" disabled={waiting}>
         {!draft ? (
           <>
@@ -212,7 +221,11 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
             </label>
           </>
         )}
-        <button className="solid" disabled={draft ? !approved : text.trim().length < 15} onClick={submit}>
+        <button
+          className="solid"
+          disabled={draft ? !approved || service?.storage === 'practice' : text.trim().length < 15}
+          onClick={submit}
+        >
           {waiting
             ? t('جارٍ التنفيذ…', 'Working…')
             : draft

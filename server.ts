@@ -649,3 +649,5 @@ async function startServer() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) void startServer();
+
+export default app;

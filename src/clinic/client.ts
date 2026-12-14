@@ -33,7 +33,7 @@ export function useCatalog(test: boolean, token?: string | null, change = 0) {
   return list;
 }
 export function useStatus() {
-  const [state, set] = useState<{ configured: boolean; revision: string }>();
+  const [state, set] = useState<{ configured: boolean; revision: string;storage?:string }>();
   useEffect(() => {
     fetch('/api/clinic/status', { cache: 'no-store', signal: AbortSignal.timeout(6000) })
       .then((r) => r.json())

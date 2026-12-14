@@ -9,6 +9,9 @@ import { blueprint, evaluator, judgeOutput, type Generator } from './assessor';
 import { demo, delay, internship, summarise } from '../src/clinic/core';
 import { clinicJson } from './gemini';
 
+// Never connect fixtures to a real external database, including when run in CI.
+delete process.env.ATHAR_POSTGRES_URL;
+delete process.env.VERCEL;
 const book = internship('en');
 const marks = (answer: string, scores: (number | null)[]) => ({
   marks: scores.map((score, criterionId) => ({
@@ -270,5 +273,51 @@ test('Gemini SDK sends a distinct JSON schema and instruction and handles a simu
     globalThis.fetch = original;
     if (previous === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previous;
+  }
+});
+
+test('serverless practice continues on a fresh host, rejects altered and expired state, and excludes field persistence', async () => {
+  const old = process.env.VERCEL,
+    oldSecret = process.env.SESSION_SECRET,
+    oldDb = process.env.ATHAR_POSTGRES_URL;
+  process.env.VERCEL = '1';
+  delete process.env.ATHAR_POSTGRES_URL;
+  process.env.SESSION_SECRET = randomUUID();
+  try {
+    let state: any;
+    await runFixture(async (call) => {
+      state = await call('begin', begin());
+      assert.equal(typeof state.continuation, 'string');
+      assert.deepEqual(await call('catalog'), []);
+    });
+    await runFixture(async (call) => {
+      const first = { ...advance(state, 'We built a tool'), continuation: state.continuation };
+      await call('step', { ...first, continuation: 'changed' + state.continuation }, false, 410);
+      state = await call('step', first);
+      assert.equal(state.stage, 'probe');
+    });
+    await runFixture(async (call) => {
+      state = await call('step', { ...advance(state, 'I coordinated'), continuation: state.continuation });
+      assert.equal(state.stage, 'lesson');
+      assert.equal(state.before.total, 3);
+    });
+    await runFixture(async (call, tick) => {
+      tick();
+      await call(
+        'step',
+        { ...advance(state, 'One more thing'), continuation: state.continuation },
+        false,
+        410,
+      );
+    });
+  } finally {
+    for (const [k, v] of Object.entries({
+      VERCEL: old,
+      SESSION_SECRET: oldSecret,
+      ATHAR_POSTGRES_URL: oldDb,
+    })) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });

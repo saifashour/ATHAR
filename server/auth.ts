@@ -5,7 +5,9 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const signingSecret =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
     ? process.env.SESSION_SECRET.trim()
-    : crypto.randomBytes(32).toString('hex');
+    : process.env.VERCEL && (process.env.GEMINI_API_KEY?.length || 0) >= 16
+      ? crypto.createHmac('sha256', process.env.GEMINI_API_KEY!).update('athar/team/session/v1').digest('hex')
+      : crypto.randomBytes(32).toString('hex');
 
 interface ClaimedPasscode {
   salt: string;

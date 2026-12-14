@@ -149,7 +149,7 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
     request.current = control;
     try {
       const body = s
-        ? { sid: s.sid, lang: s.lang, seq: s.seq, answer: scrub(d.answer) }
+        ? { sid: s.sid, continuation: s.continuation, lang: s.lang, seq: s.seq, answer: scrub(d.answer) }
         : {
             id,
             test,
