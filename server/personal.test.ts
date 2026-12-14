@@ -393,3 +393,23 @@ test('a generic repeated task or example cannot pass validation as personalised 
     assert.equal(calls, 2);
   }
 });
+
+test('sanitised service failure categories never return a key or learner input', async () => {
+  const { providerStatus } = await import('./providerStatus.ts');
+  const { localNotice } = await import('../src/learn/personal.ts');
+  for (const [status, expected] of [
+    [429, 'quota'],
+    [401, 'key'],
+    [403, 'denied'],
+    [404, 'model'],
+    [400, 'request'],
+    [503, 'busy'],
+    [504, 'timeout'],
+  ] as const) {
+    const code = providerStatus({ status, message: 'secret-key and private learner input' });
+    assert.equal(code, 'provider_' + expected);
+    for (const lang of ['en', 'ar'] as const)
+      assert.doesNotMatch(localNotice(code, lang), /secret-key|private learner/);
+  }
+  assert.equal(providerStatus({ status: 400, message: 'API_KEY_INVALID' }), 'provider_key');
+});

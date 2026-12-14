@@ -81,3 +81,41 @@ export function practiceUnit(base: Unit, program?: PersonalPlan): Unit {
     action: activity.action,
   };
 }
+
+// Keep network, permission, usage and validation issues distinct. These messages
+// describe the fallback truthfully and never include raw provider diagnostics.
+export function localNotice(code: string, lang: Lang): string {
+  const messages: Record<string, [string, string]> = {
+    provider_key: [
+      'تعذّر استخدام مفتاح Gemini. يحتاج الفريق إلى مراجعة إعداد الخدمة.',
+      'Gemini could not use the configured key. The team needs to check the service settings.',
+    ],
+    provider_denied: [
+      'رفضت خدمة Gemini طلب الوصول. يمكن للفريق مراجعة صلاحيات المشروع.',
+      'Gemini denied access. The team can review project permissions.',
+    ],
+    provider_quota: ['بلغت خدمة Gemini حدّ الاستخدام المتاح حاليًا.', 'Gemini reached a usage limit.'],
+    provider_model: [
+      'نموذج Gemini المحدّد غير متاح لهذا المشروع.',
+      'This Gemini model is unavailable for the project.',
+    ],
+    provider_request: [
+      'تعذّر على Gemini معالجة طلب التخصيص.',
+      'Gemini could not process the personalisation request.',
+    ],
+    provider_busy: ['خدمة Gemini مشغولة مؤقتًا.', 'Gemini is temporarily busy.'],
+    provider_timeout: ['تأخّر رد Gemini عن الوقت المتاح.', 'Gemini took too long to respond.'],
+    provider_network: ['تعذّر اتصال الخادم بخدمة Gemini.', 'The server could not reach Gemini.'],
+    busy: ['وصلت المنصة إلى حدّ الطلبات مؤقتًا.', 'The platform is temporarily busy.'],
+    invalid_generation: [
+      'لم يجتز التدريب المولّد فحص الجودة.',
+      'The generated practice did not pass validation.',
+    ],
+    edition_changed: [
+      'تغيّرت نسخة التقييم. يمكنك إتمام نسختك الحالية.',
+      'The assessment has changed. You can finish this version.',
+    ],
+    unavailable: ['تعذّر التوليد بالذكاء الاصطناعي حاليًا.', 'AI generation is currently unavailable.'],
+  };
+  return (Object.hasOwn(messages, code) ? messages[code] : messages.unavailable)[lang === 'ar' ? 0 : 1];
+}

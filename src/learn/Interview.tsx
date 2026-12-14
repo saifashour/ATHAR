@@ -14,13 +14,12 @@ type Props = {
   sample: boolean;
   testMode: boolean;
   token: string | null;
-  finish: (program?: PersonalPlan) => void;
+  finish: (program?: PersonalPlan, localReason?: string, goal?: string) => void;
 };
 export function Interview({ id, plan, progress, lang, sample, testMode, token, finish }: Props) {
   const t = (a: string, b: string) => (lang === 'ar' ? a : b);
-  const [situation, describe] = useState(''),
-    [busy, wait] = useState(false),
-    [error, report] = useState('');
+  const [situation, describe] = useState(progress.goal || ''),
+    [busy, wait] = useState(false);
   const active = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const primary = plan.units.find((u) => u.id === progress.ids[0]);
@@ -66,7 +65,6 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
     const controller = new AbortController();
     active.current = controller;
     wait(true);
-    report('');
     const timer = window.setTimeout(() => controller.abort(), 85000);
     try {
       const result = await atharApi.personalize(body, token, controller.signal);
@@ -74,7 +72,18 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
       if ('program' in result) finish(result.program);
       else throw Error('unexpected_response');
     } catch (err) {
-      if (active.current === controller) report(err instanceof Error ? err.message : 'failed');
+      if (active.current === controller) {
+        const code = err instanceof Error ? err.message : '';
+        finish(
+          undefined,
+          /^(?:provider_(?:key|quota|denied|model|request|busy|timeout|network)|edition_changed|invalid_generation|busy)$/.test(
+            code,
+          )
+            ? code
+            : 'unavailable',
+          scrub(situation),
+        );
+      }
     } finally {
       clearTimeout(timer);
       if (active.current === controller) {
@@ -86,7 +95,7 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
   function skip() {
     active.current?.abort();
     active.current = null;
-    finish();
+    finish(undefined, undefined, scrub(situation));
   }
   return (
     <div className="paper stack">
@@ -161,21 +170,6 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
           )}
         </span>
       </div>
-      {error && (
-        <div role="alert" className="example warm">
-          {error === 'busy'
-            ? t('هناك طلبات كثيرة الآن. جرّب مرة أخرى بعد قليل.', 'Busy right now. Retry in a moment.')
-            : error === 'edition_changed'
-              ? t(
-                  'تغيّر محتوى التقييم. يمكنك إكمال هذه النسخة دون توليد جديد.',
-                  'The assessment has changed. You can continue with this version without generation.',
-                )
-              : t(
-                  'تعذّر الاتصال أو التحقّق من المحتوى المولّد. إجاباتك ما زالت هنا. جرّب مجددًا أو أكمل بالتدريب الأساسي.',
-                  'Generation or validation failed. Your answers are still here. Retry or use the base activities.',
-                )}
-        </div>
-      )}
       {busy && (
         <p role="status">
           {t('نحضّر لك أمثلة وتمارين تناسب هدفك…', 'Preparing examples and exercises for your goal…')}
@@ -183,9 +177,7 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
       )}
       <button className="solid" disabled={busy} onClick={send}>
         {busy ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
-        {error
-          ? t('إعادة المحاولة', 'Retry')
-          : t('خصّص تدريبي بالذكاء الاصطناعي', 'Personalise my practice')}
+        {t('خصّص تدريبي بالذكاء الاصطناعي', 'Personalise my practice')}
       </button>
       <button className="plain" onClick={skip}>
         {busy

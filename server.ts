@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import {providerStatus} from './server/providerStatus.ts';
 import { clinicRouter } from './server/clinic.ts';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -458,7 +459,7 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
     if (individual) {
       // Do not log model errors that could include the learner's text.
       if (err instanceof InterviewError) res.status(err.status).json({ error: err.code });
-      else res.status(503).json({ error: 'personalization_unavailable' });
+      else {const code=providerStatus(err);res.status(code==='provider_quota'?429:503).json({error:code});}
       return;
     }
     sendApiError(res, err, 'Adaptive plan unavailable. Original initiative remains available.');

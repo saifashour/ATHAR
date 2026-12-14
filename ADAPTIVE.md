@@ -189,9 +189,11 @@ The generated text stays in the original diagnostic language when changing the U
 
 The screen explains the data transfer before submission. Common email,
 URL and phone patterns are masked, but this is not comprehensive anonymisation.
-Do not provide personal data. Free-text goals stay in component
-memory and are sent to the AI service through the server. The generated program
-can reflect those answers and stays in session storage with the learner's draft.
+Avoid personal data. Only the AI option sends the goal through the server to the
+model. When generation fails, the learner sees a checked reason category and
+can continue immediately with source exercises matched to baseline answers.
+The optional goal for this path, generated exercises and the learner's draft
+remain in tab storage. The local path never claims new model-generated material.
 End the session between participants. Analytics use canonical skill titles
 and scores, never raw interview text or personalized examples.
 

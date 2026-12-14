@@ -36,6 +36,8 @@ export type Progress = {
   index: number;
   pace: Pace;
   personal?: import('./personal').PersonalPlan;
+  localReason?: string;
+  goal?: string;
   picks: number[];
   ids: string[];
   before: Record<string, number>;

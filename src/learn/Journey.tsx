@@ -1,5 +1,5 @@
 import { Interview } from './Interview';
-import { practiceUnit } from './personal';
+import { practiceUnit, localNotice } from './personal';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Download, RefreshCcw, BookOpen, Lightbulb, LibraryBig, Share2, Info } from 'lucide-react';
 import type { Lang, LearnerSession } from '../types';
@@ -320,7 +320,7 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
               'Hello, I applied for … on … May I ask for an update on …? Thank you for your time.',
             )
           : hint);
-  const remaining = plan.units.filter((u) => !route.includes(u) && s.before[u.id] !== u.before.correct);
+  const remaining = plan.units.filter((u) => !s.ids.includes(u.id) && s.before[u.id] !== u.before.correct);
   const ordered = reviewOrder(route, s);
   function download() {
     if (!result) return;
@@ -404,7 +404,9 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
           sample={!field}
           testMode={testMode}
           token={interview.token}
-          finish={(personal) => advance({ personal, phase: 'path', index: 0 })}
+          finish={(personal, localReason, goal) =>
+            advance({ personal, localReason, goal, phase: 'path', index: 0 })
+          }
         />
       ) : (
         <div className="paper stack">
@@ -481,7 +483,25 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
                   </div>
                 </div>
               )}
-              {!program && interview && (
+              {!program && s.localReason && (
+                <div role="status" className="example warm">
+                  <b>{t('جهّزنا تدريبك من محتوى المبادرة', 'Practice tailored from the initiative')}</b>
+                  <p>{localNotice(s.localReason, lang)}</p>
+                  <button className="plain" onClick={() => advance({ phase: 'interview' })}>
+                    {t('إعادة محاولة التخصيص بالذكاء الاصطناعي', 'Retry AI personalisation')}
+                  </button>
+                </div>
+              )}
+              {!program && s.goal && (
+                <div className="tip">
+                  <Lightbulb />
+                  <div>
+                    <strong>{t('طبّق التمارين على هدفك', 'Use your goal for these exercises')}</strong>
+                    <p dir="auto">{s.goal}</p>
+                  </div>
+                </div>
+              )}
+              {!program && interview && !s.localReason && (
                 <small>
                   {t(
                     'مسار أساسي مخصّص من الأنشطة المتاحة. لم تُولّد أنشطة جديدة.',
@@ -505,6 +525,21 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
               {route.map((u) => (
                 <div key={u.id} className="example">
                   <h2>{u.title}</h2>
+                  {!program && s.before[u.id] !== u.before.correct && (
+                    <p>
+                      {u.before.options[s.before[u.id]] !== undefined
+                        ? t('اخترت «', 'You chose “') +
+                          u.before.options[s.before[u.id]] +
+                          t('». راجع الفرق مع «', '”. Compare it with “') +
+                          u.before.options[u.before.correct] +
+                          t('».', '”.')
+                        : t(
+                            'تردّدت في هذا الموقف. نبدأ من القاعدة.',
+                            'You were unsure here. Start with the principle.',
+                          )}{' '}
+                      {u.goal}
+                    </p>
+                  )}
                   {program && (
                     <p dir="auto" lang={program.lang}>
                       {program.activities.find((a) => a.id === u.id)?.reason}
@@ -558,6 +593,13 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
                   <p>{current.goal}</p>
                   {cards}
                 </details>
+              )}
+              {!program && s.goal && (
+                <div className="example">
+                  <h2>{t('طبّق على هدفك', 'Apply it to your goal')}</h2>
+                  <p dir="auto">{s.goal}</p>
+                  <p>{current.action}</p>
+                </div>
               )}
               {activity && !alternate && (
                 <div className="example">
