@@ -69,7 +69,7 @@ export function Header({
           {(
             [
               ['discover', Compass, t('استكشف', 'Explore')],
-              ['learning', BookOpen, t('تعلّمي', 'My learning')],
+              ['learning', BookOpen, t('مبادراتي', 'My initiatives')],
               ['saved', Bookmark, t('المحفوظات', 'Saved')],
             ] as const
           ).map(([id, Icon, label]) => (
@@ -174,7 +174,7 @@ export function Home({
     ? t('المبادرات الإلكترونية', 'Online initiatives')
     : tab === 'saved'
       ? t('المبادرات المحفوظة', 'Saved initiatives')
-      : t('تعلّمي', 'My learning');
+      : t('مبادراتي', 'My initiatives');
   const resume = all.find((c) => progress(c) && progress(c)?.phase !== 'result');
   return (
     <div className="ath bound home">
@@ -232,7 +232,7 @@ export function Home({
                   <div className="meta">
                     <span>
                       {c.local ? <GraduationCap /> : <Users />}
-                      {c.local ? t('تدريب عملي', 'Practice') : t('خبرة مجتمعية', 'Community')}
+                      {c.local ? t('خبرات عملية · تدريب', 'Practice-inspired') : t('خبرة مجتمعية', 'Community')}
                     </span>
                     <span>
                       {c.local ? (
