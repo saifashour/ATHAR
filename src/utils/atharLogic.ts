@@ -1,3 +1,4 @@
+import {checkedPlans} from '../learn/blueprint.ts';
 import type {
   Experience,
   ImpactChain,
@@ -166,7 +167,8 @@ export function sanitizeInitiativeForFirestore(init: Initiative): Initiative {
     components: (init.components || [])
       .filter((c) => c && isValidCategory(c.category))
       .slice(0, 5)
-      .map((c) => ({
+      .map((c,index) => ({
+        ...(index===0 && c.learningPlans ? {learningPlans:checkedPlans(c.learningPlans,Math.min(5,init.components.length))}:{}),
         category: c.category,
         title: clampString(c.title, 240),
         instruction: clampString(c.instruction, 1000),

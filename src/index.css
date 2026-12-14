@@ -22,11 +22,11 @@ body {
 }
 
 html[dir="rtl"] body {
-  font-family: 'Cairo', sans-serif;
+  font-family: 'Cairo Variable', sans-serif;
 }
 
 html[dir="ltr"] body {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter Variable', sans-serif;
 }
 
 .view-panel {

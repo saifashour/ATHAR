@@ -1,0 +1,86 @@
+export function Art({ index }: { index: number }) {
+  const i = index % 3;
+  const [ink, color, soft, extra] = [
+    ['#103f4d', '#1a907e', '#b7e1d3', '#ffba5f'],
+    ['#563a39', '#e7884b', '#fad3aa', '#327063'],
+    ['#353467', '#7166bd', '#d0ccf5', '#ffba4c'],
+  ][i];
+  return (
+    <svg
+      viewBox="0 0 360 155"
+      aria-hidden="true"
+      className="drawing"
+      fill="none"
+      stroke={ink}
+      strokeWidth="2.3"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      <g stroke="none" fill={soft}>
+        <ellipse cx="180" cy="86" rx="103" ry="59" />
+        <ellipse cx="181" cy="134" rx="109" ry="7" />
+      </g>
+      <path
+        d="M58 89q17-14 8-22t-5 14q3 16 26 15m182-32q25-23 33-7t-16 0q-5-14 23-23"
+        stroke={color}
+        strokeWidth="1.8"
+        strokeDasharray="4 6"
+      />
+      <g fill={extra} stroke="none">
+        <path d="M81 33q2 13 13 14-11 2-13 14-2-12-13-14 11-1 13-14M282 91q2 12 12 13-10 2-12 13-2-11-12-13 10-1 12-13M239 12l3 7 7 2-7 3-3 8-3-8-6-3 6-2Z" />
+      </g>
+      {i === 0 ? (
+        <>
+          <g transform="rotate(-8 150 72)">
+            <path
+              fill={color}
+              d="M114 28h75q16 0 16 16v37q0 15-16 15h-42l-29 20 3-20h-7q-16 0-16-15V44q0-16 16-16Z"
+            />
+            <path d="M120 49h59m-59 13h37" stroke="white" strokeWidth="5" />
+          </g>
+          <g transform="rotate(6 209 85)">
+            <path
+              fill="#fffef6"
+              d="M178 58h67q14 0 14 14v32q0 14-14 14h-6l3 16-23-16h-41q-15 0-15-14V72q0-14 15-14Z"
+            />
+            <circle fill={extra} cx="189" cy="88" r="5" />
+            <circle fill={extra} cx="211" cy="88" r="5" />
+            <circle fill={extra} cx="233" cy="88" r="5" />
+          </g>
+          <path d="m211 39 5-12m5 17 11-7M101 114l-11 5m12 2-7 10" />
+        </>
+      ) : i === 1 ? (
+        <>
+          <g transform="rotate(-9 174 78)">
+            <rect x="126" y="23" width="93" height="113" rx="7" fill={color} />
+            <rect x="119" y="17" width="93" height="113" rx="7" fill="#fffdfa" />
+            <circle cx="144" cy="44" r="14" fill={soft} />
+            <circle cx="144" cy="40" r="5" fill={ink} />
+            <path d="M134 53q10-15 20 0" fill={ink} />
+            <path d="M168 37h30m-30 11h20m-53 21h61m-61 12h49m-49 12h55m-55 13h28" strokeWidth="3" />
+          </g>
+          <g transform="rotate(33 223 86)">
+            <path d="M214 49h18v69l-9 17-9-17Z" fill="#ffbb50" />
+            <path d="m214 118 9 17 9-17Z" fill="#fff7e4" />
+            <path d="M214 49V38q8-6 18 0v11Zm0 7h18m-9 3v56" fill={color} />
+          </g>
+          <circle cx="118" cy="106" r="19" fill={extra} />
+          <path d="m109 106 6 6 12-13" stroke="white" strokeWidth="4" />
+        </>
+      ) : (
+        <>
+          <g transform="rotate(-7 179 90)">
+            <rect x="113" y="54" rx="8" width="131" height="80" fill={color} />
+            <path d="M113 60l63 47 68-47" fill="#afa7ef" />
+            <path d="M115 131l48-39m78 39-47-39" />
+            <path d="M131 73V33q0-6 7-6h81q6 0 6 6v40l-49 34Z" fill="#fffefa" />
+            <path d="M147 45h49m-49 13h62m-62 13h33" stroke={color} strokeWidth="4" />
+          </g>
+          <path d="m205 54 61-33-17 57-15-18-11 10-1-15Z" fill={extra} />
+          <path d="m223 70 2-14 41-35-32 39" fill="#ffe19e" />
+          <path d="m101 56-9-8m15-2-4-11m147 73 13 2m-14 7 7 6" />
+        </>
+      )}
+    </svg>
+  );
+}

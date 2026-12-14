@@ -4,7 +4,11 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { initiativeTextFields } from './src/utils/initiativeTranslation.ts';
-import { validatePlan } from './src/utils/adaptiveEngine.js';
+import { generatePlan,translatePlan } from './server/plans.ts';
+import {embedded} from './src/learn/blueprint.ts';
+import {checkRequest,personalize,InterviewError} from './server/personal.ts';
+import {catalog,ids as sampleIds} from './src/learn/catalog.ts';
+import type {Plan} from './src/learn/model.ts';
 import type { Initiative } from './src/types.ts';
 import { fileURLToPath } from 'node:url';
 import {
@@ -29,7 +33,7 @@ import {
   runGeminiDiagnostics,
   runMentorChat,
   translateInitiativeFields,
-  buildAdaptivePlan,
+
 } from './server/gemini.ts';
 import type { AudioClipInput } from './server/gemini.ts';
 
@@ -252,6 +256,16 @@ app.post('/api/gemini/generate-initiative', requireVolunteerAuth, async (req, re
       experience: req.body.experience,
       researchSummary,
     });
+    if(!Array.isArray(built.components)||!built.components.length)throw Error('Empty initiative');
+    built.components=built.components.slice(0,5);
+    // Generate once for review, never once per participant. Preserve original content on provider failures.
+    try{
+      const plan=await generatePlan({...built,expertRules:req.body.experience.tacitKnowledge?.goldenRules||[]},lang);
+      const plans:Record<string,unknown>={[lang]:plan};
+      built.components[0].learningPlans=plans;
+      const other=lang==='ar'?'en':'ar';
+      plans[other]=await translatePlan(plan,built.components.length,other);
+    }catch{console.warn('[adaptive] One or more editions need on-demand generation.')}
     res.json({ initiative: built });
   } catch (err) {
     sendApiError(res, err, 'Dynamic initiative generation failed.');
@@ -304,57 +318,140 @@ function decodeFirestoreValue(value: any): any {
 const adaptiveCache = new Map<string, Promise<any>>();
 let adaptiveWindow = 0;
 let adaptiveRequests = 0;
-app.post('/api/gemini/adaptive-plan', async (req, res) => {
+let personalWindow = 0;
+let personalCount = 0;
+let personalRunning = 0;
+
+export async function adaptiveHandler(req: express.Request, res: express.Response, individual: boolean) {
+  if (individual) res.set('Cache-Control', 'no-store');
   if (!checkPublicRateLimit(req, res)) return;
   try {
     const { id, lang } = req.body || {};
+    if (individual) checkRequest(req.body);
     const testMode = req.body?.testMode === true;
     const volunteer = verifySessionToken(extractBearerToken(req));
     if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || (lang !== 'ar' && lang !== 'en')) {
-      res.status(400).json({error:'Invalid initiative or language.'}); return;
+      res.status(400).json({ error: 'Invalid initiative or language.' });
+      return;
     }
-    if (testMode && !volunteer) { res.status(403).json({error:'Team authentication required.'}); return; }
+    if (testMode && !volunteer) {
+      res.status(403).json({ error: 'Team authentication required.' });
+      return;
+    }
+    async function respond(plan: Plan, source?: Initiative) {
+      if (!individual) {
+        res.json({ plan });
+        return;
+      }
+      const now = Date.now();
+      if (now - personalWindow >= 60000) {
+        personalWindow = now;
+        personalCount = 0;
+      }
+      if (personalRunning >= 6 || personalCount >= 30) throw new InterviewError(429, 'busy');
+      personalCount++;
+      personalRunning++;
+      try {
+        res.json(await personalize(plan, req.body, undefined, source));
+      } finally {
+        personalRunning--;
+      }
+    }
+    if (individual && req.body.sample) {
+      const n = sampleIds.indexOf(id);
+      if (n < 0) throw new InterviewError(400, 'invalid_interview');
+      await respond(catalog(lang)[n]);
+      return;
+    }
     const cfg = JSON.parse(readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8'));
     const collection = testMode ? 'athar_test_initiatives' : 'athar_prod_initiatives';
-    const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(cfg.projectId) +
-      '/databases/' + encodeURIComponent(cfg.firestoreDatabaseId) + '/documents/' + collection + '/' +
-      encodeURIComponent(id) + '?key=' + encodeURIComponent(cfg.apiKey);
-    const remote = await fetch(url, {signal: AbortSignal.timeout(12000)});
-    if (!remote.ok) {res.status(503).json({error:'Unable to load initiative.'}); return;}
-    const doc = await remote.json() as {fields?:Record<string,unknown>};
-    const init = decodeFirestoreValue({mapValue:{fields:doc.fields || {}}}) as Initiative;
-    if (!init || init.id !== id || (init.status !== 'published' && !volunteer) || !Array.isArray(init.components) || !init.components.length) {
-      res.status(404).json({error:'Initiative unavailable.'}); return;
+    const url =
+      'https://firestore.googleapis.com/v1/projects/' +
+      encodeURIComponent(cfg.projectId) +
+      '/databases/' +
+      encodeURIComponent(cfg.firestoreDatabaseId) +
+      '/documents/' +
+      collection +
+      '/' +
+      encodeURIComponent(id) +
+      '?key=' +
+      encodeURIComponent(cfg.apiKey);
+    const remote = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    if (!remote.ok) {
+      res.status(503).json({ error: 'Unable to load initiative.' });
+      return;
     }
-    const content = {title:init.title, targetAudience:init.targetAudience, communityNeedAddressed:init.communityNeedAddressed, components:init.components};
+    const doc = (await remote.json()) as { fields?: Record<string, unknown> };
+    const init = decodeFirestoreValue({ mapValue: { fields: doc.fields || {} } }) as Initiative;
+    if (
+      !init ||
+      init.id !== id ||
+      (init.status !== 'published' && !volunteer) ||
+      !Array.isArray(init.components) ||
+      !init.components.length
+    ) {
+      res.status(404).json({ error: 'Initiative unavailable.' });
+      return;
+    }
+    const reviewed = embedded(init, lang);
+    if (reviewed) {
+      await respond(reviewed, init);
+      return;
+    }
+    const sourcePlan = embedded(init, init.lang);
+    const content = {
+      title: init.title,
+      targetAudience: init.targetAudience,
+      communityNeedAddressed: init.communityNeedAddressed,
+      expertRules: init.experienceContext,
+      components: init.components.map(({ learningPlans, ...rest }) => rest),
+    };
     const serialized = JSON.stringify(content);
-    if(serialized.length > 65000) {res.status(400).json({error:'Initiative exceeds size limit.'}); return;}
-    const key = createHash('sha256').update(JSON.stringify([testMode,id,lang,content])).digest('hex');
+    if (serialized.length > 65000) {
+      res.status(400).json({ error: 'Initiative exceeds size limit.' });
+      return;
+    }
+    const key = createHash('sha256')
+      .update(JSON.stringify([testMode, id, lang, content]))
+      .digest('hex');
     let pending = adaptiveCache.get(key);
     if (!pending) {
-      const now=Date.now();
-      if(now-adaptiveWindow>60000){adaptiveWindow=now;adaptiveRequests=0;}
-      if(adaptiveRequests>=3){res.status(429).json({error:'Adaptive plans are busy. Try again shortly.'});return;}
+      const now = Date.now();
+      if (now - adaptiveWindow > 60000) {
+        adaptiveWindow = now;
+        adaptiveRequests = 0;
+      }
+      if (adaptiveRequests >= 3) {
+        res.status(429).json({ error: 'Adaptive plans are busy. Try again shortly.' });
+        return;
+      }
       adaptiveRequests++;
-      pending=(async()=>{
-        let failure='';
-        for(let attempt=0;attempt<2;attempt++){
-          let plan:unknown;
-          try { plan=await buildAdaptivePlan(content,lang,failure || undefined); }
-          catch(err){ if(!(err instanceof SyntaxError))throw err; failure='Malformed JSON'; continue; }
-          try {return validatePlan(plan,init.components.length);}
-          catch(err){failure=err instanceof Error?err.message:'Invalid adaptive blueprint';console.warn('[adaptive] validation rejected:',failure);}
-        }
-        throw Object.assign(new Error('Could not prepare a validated learning journey. '+failure),{statusCode:502});
-      })();
-      adaptiveCache.set(key,pending);
-      const current=pending;
-      void current.catch(()=>{if(adaptiveCache.get(key)===current)adaptiveCache.delete(key);});
-      if(adaptiveCache.size>32){const oldest=adaptiveCache.keys().next().value;if(oldest!==undefined)adaptiveCache.delete(oldest);}
+      pending = sourcePlan
+        ? translatePlan(sourcePlan, init.components.length, lang)
+        : generatePlan(content, lang);
+      adaptiveCache.set(key, pending);
+      const current = pending;
+      void current.catch(() => {
+        if (adaptiveCache.get(key) === current) adaptiveCache.delete(key);
+      });
+      if (adaptiveCache.size > 32) {
+        const oldest = adaptiveCache.keys().next().value;
+        if (oldest !== undefined) adaptiveCache.delete(oldest);
+      }
     }
-    res.json({plan:await pending});
-  } catch(err) {sendApiError(res,err,'Adaptive plan unavailable. Original initiative remains available.');}
-});
+    await respond(await pending, init);
+  } catch (err) {
+    if (individual) {
+      // Do not log model errors that could include the learner's text.
+      if (err instanceof InterviewError) res.status(err.status).json({ error: err.code });
+      else res.status(503).json({ error: 'personalization_unavailable' });
+      return;
+    }
+    sendApiError(res, err, 'Adaptive plan unavailable. Original initiative remains available.');
+  }
+}
+app.post('/api/gemini/adaptive-plan', (req, res) => adaptiveHandler(req, res, false));
+app.post('/api/gemini/personalize', (req, res) => adaptiveHandler(req, res, true));
 
 app.post('/api/gemini/translate-initiative', async (req, res) => {
   if (!checkPublicRateLimit(req, res)) return;
@@ -542,4 +639,4 @@ async function startServer() {
   });
 }
 
-startServer();
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) void startServer();

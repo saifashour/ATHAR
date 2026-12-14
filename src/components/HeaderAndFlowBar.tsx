@@ -1,3 +1,4 @@
+import {Access} from '../learn/Access';
 import type { I18nDict } from '../i18n.ts';
 import type { Lang, ViewId } from '../types.ts';
 
@@ -105,7 +106,7 @@ export function HeaderAndFlowBar({
       {/* TOP NAVIGATION */}
       <header className="sticky top-0 z-40 bg-obsidian/90 backdrop-blur-md border-b border-emeraldBrand/15">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16 sm:h-20 gap-3">
+          <div className="flex items-center justify-between min-h-16 flex-wrap py-2 gap-3">
             {/* Brand */}
             <button
               type="button"
@@ -166,7 +167,7 @@ export function HeaderAndFlowBar({
             </nav>
 
             {/* Controls: Team Portal + Test Mode + Preview as Learner + Language Toggle */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 flex-wrap">
               {canAccessExecutor && (
                 <button
                   type="button"
@@ -222,6 +223,7 @@ export function HeaderAndFlowBar({
                 </button>
               )}
 
+              <div className="ath"><Access lang={lang}/></div>
               <button
                 type="button"
                 onClick={onToggleLanguage}

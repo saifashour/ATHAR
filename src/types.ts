@@ -57,6 +57,7 @@ export interface InitiativeChoice {
 }
 
 export interface InitiativeComponent {
+  learningPlans?: import("./learn/blueprint").Editions;
   category: InitiativeCategory;
   title: string;
   instruction: string;

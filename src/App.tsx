@@ -1,3 +1,5 @@
+import {Header,type Tab} from './learn/Home';
+import {read,store} from './learn/model';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { FieldInterviewStudio } from './components/FieldInterviewStudio.tsx';
@@ -37,7 +39,8 @@ import type {
 import { parseDeepLink } from './utils/atharLogic.ts';
 
 function AtharWorkspace() {
-  const [lang, setLang] = useState<Lang>('ar');
+  const [lang, setLang] = useState<Lang>(()=>read('athar:lang','ar'));
+  const [tab,setTab]=useState<Tab>('discover');
   const [view, setView] = useState<ViewId>('learn');
 
   // Volunteer auth state kept strictly in React memory (never localStorage)
@@ -87,6 +90,7 @@ function AtharWorkspace() {
 
   // Sync HTML lang & RTL/LTR direction
   useEffect(() => {
+    store('athar:lang',lang);
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
@@ -131,16 +135,16 @@ function AtharWorkspace() {
         window.location.search,
         window.location.hash
       );
-      if (refChainId) {
-        setActiveRefChainId(refChainId);
-        const chain = impactChains.find((c) => c.id === refChainId);
+      if (refChainId && initiativeId) {
+        const chain = impactChains.find((c) => c.id === refChainId && c.initiativeId === initiativeId);
+        setActiveRefChainId(chain?.id??null);
         if (chain && !chain.opened) {
           void markImpactChainOpened(chain.id, testMode).catch(() => {});
         }
       }
       if (
         initiativeId &&
-        initiatives.some((i) => i.id === initiativeId) &&
+        initiatives.some((i) => i.id === initiativeId && i.status==='published') &&
         activeInitiativeId !== initiativeId
       ) {
         setActiveInitiativeId(initiativeId);
@@ -177,11 +181,7 @@ function AtharWorkspace() {
       return;
     }
     setView(target);
-    if (target === 'learn' && !activeInitiativeId) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    window.scrollTo(0,0);
   };
 
   const handleAuthenticated = (token: string) => {
@@ -456,22 +456,32 @@ function AtharWorkspace() {
   const handleOpenPlayer = (id: string) => {
     setActiveInitiativeId(id);
     setView('learn');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleClosePlayer = () => {
     setActiveInitiativeId(null);
-    if (window.location.search) {
+    setActiveRefChainId(null);
+    window.scrollTo(0,0);
+    document.getElementById('main')?.focus({preventScroll:true});
+    if (window.location.search || window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname);
     }
   };
 
+  const navigate=(next:Tab)=>{
+    handleClosePlayer();
+    setTab(next);
+    setView('learn');
+  };
   const pendingCount = initiatives.filter((i) => i.status === 'pending_review').length;
   const activeInitiative = initiatives.find((i) => i.id === activeInitiativeId) || null;
 
   return (
     <div className="min-h-screen flex flex-col">
-      <HeaderAndFlowBar
+      {!isExecutor?<Header lang={lang} tab={tab} view={view} navigate={navigate}
+        team={()=>void handleOpenTeamModal()} impact={()=>handleSwitchView('observatory')}
+        toggle={()=>setLang(lang==='ar'?'en':'ar')}/>:<HeaderAndFlowBar
         lang={lang}
         t={t}
         view={view}
@@ -493,9 +503,8 @@ function AtharWorkspace() {
         onOpenTeamPortalModal={() => void handleOpenTeamModal()}
         onLockPortal={() => void handleLockPortal()}
         onToggleLanguage={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
-      />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9">
+      />}
+      <main id="main" tabIndex={-1} className={view==='learn'?'learner flex-1':'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9'}>
         {view === 'interview' && canAccessExecutor && authToken && (
           <FieldInterviewStudio
             lang={lang}
@@ -525,7 +534,7 @@ function AtharWorkspace() {
         )}
 
         {view === 'learn' && (
-          <LearnHub
+          <LearnHub sessions={sessions} tab={tab} navigate={navigate}
             authToken={authToken}
             testMode={testMode}
             lang={lang}
@@ -561,9 +570,9 @@ function AtharWorkspace() {
         )}
       </main>
 
-      <footer className="border-t border-emeraldBrand/15 bg-surface/50 py-5 px-4 text-center text-xs text-inkMuted">
+      {view!=='learn'&&<footer className="border-t border-emeraldBrand/15 bg-surface/50 py-5 px-4 text-center text-xs text-inkMuted">
         <p>{t.footerTag}</p>
-      </footer>
+      </footer>}
 
       {/* MODALS */}
       <TeamPortalModal

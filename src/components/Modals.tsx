@@ -4,6 +4,30 @@ import { atharApi } from '../services/api.ts';
 import type { DiagnosticCheckItem, ImpactChain, Initiative, Lang } from '../types.ts';
 import { buildTrackedInitiativeUrl } from '../utils/atharLogic.ts';
 
+function useModalFocus(open:boolean,exit:()=>void){
+ const ref=useRef<HTMLDivElement>(null);
+ const handler=useRef(exit);handler.current=exit;
+ useEffect(()=>{
+   if(!open||!ref.current)return;
+   const root=ref.current, previous=document.activeElement as HTMLElement|null;
+   const outside=Array.from(root.parentElement?.children??[]).filter((e):e is HTMLElement=>e instanceof HTMLElement&&e!==root&&!e.inert);
+   outside.forEach(el=>el.inert=true);
+   const elements=()=>Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),a[href],select:not(:disabled)')).filter(e=>e.getClientRects().length);
+   elements()[0]?.focus();
+   function key(e:KeyboardEvent){
+     if(e.key==='Escape'){e.preventDefault();handler.current();return}
+     if(e.key!=='Tab')return;
+     const items=elements(),first=items[0],last=items.at(-1);
+     if(!first||!last)return;
+     if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+     else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+   }
+   document.addEventListener('keydown',key);
+   return()=>{document.removeEventListener('keydown',key);outside.forEach(el=>el.inert=false);previous?.focus()};
+ },[open]);
+ return ref;
+}
+
 interface TeamPortalModalProps {
   open: boolean;
   t: I18nDict;
@@ -34,6 +58,7 @@ export function TeamPortalModal({
     }
   }, [open]);
 
+  const modalRef=useModalFocus(open,onClose);
   if (!open) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -80,7 +105,7 @@ export function TeamPortalModal({
 
   return (
     <div
-      role="dialog"
+      ref={modalRef} role="dialog"
       aria-modal="true"
       aria-labelledby="team-portal-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
@@ -181,11 +206,12 @@ export function DiagnosticsModal({
   onRerun,
   onClose,
 }: DiagnosticsModalProps) {
+  const modalRef=useModalFocus(open,onClose);
   if (!open) return null;
 
   return (
     <div
-      role="dialog"
+      ref={modalRef} role="dialog"
       aria-modal="true"
       aria-labelledby="diag-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
@@ -294,6 +320,7 @@ export function PassImpactModal({
     }
   }, [open]);
 
+  const modalRef=useModalFocus(open&&!!initiative,onClose);
   if (!open || !initiative) return null;
 
   const handleGenerate = async () => {
@@ -350,7 +377,7 @@ export function PassImpactModal({
 
   return (
     <div
-      role="dialog"
+      ref={modalRef} role="dialog"
       aria-modal="true"
       aria-labelledby="pass-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
@@ -463,11 +490,12 @@ interface WipeModalProps {
 }
 
 export function WipeModal({ open, t, wiping, onCancel, onConfirm }: WipeModalProps) {
+  const modalRef=useModalFocus(open,()=>{if(!wiping)onCancel()});
   if (!open) return null;
 
   return (
     <div
-      role="dialog"
+      ref={modalRef} role="dialog"
       aria-modal="true"
       aria-labelledby="wipe-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"

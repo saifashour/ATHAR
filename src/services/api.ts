@@ -1,3 +1,4 @@
+import type { InterviewRequest,PersonalResponse } from '../learn/personal.ts';
 import type { Experience, GapReport, InitiativeComponent, Lang, LearnerSession, MentorMessage, ResearchSource } from '../types.ts';
 
 async function apiFetch<T>(
@@ -6,6 +7,7 @@ async function apiFetch<T>(
     method?: 'GET' | 'POST';
     body?: unknown;
     token?: string | null;
+    signal?:AbortSignal;
   } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {};
@@ -18,6 +20,7 @@ async function apiFetch<T>(
 
   const response = await fetch(url, {
     method: options.method || 'GET',
+    signal:options.signal,
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
@@ -151,6 +154,10 @@ export const atharApi = {
       method: 'POST',
       token,
     });
+  },
+
+  personalize(body:InterviewRequest,token:string|null,signal:AbortSignal) {
+    return apiFetch<PersonalResponse>('/api/gemini/personalize',{method:'POST',body,token,signal});
   },
 
   adaptivePlan(id: string, lang: Lang, testMode: boolean, token: string | null) {

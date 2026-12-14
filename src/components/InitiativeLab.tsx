@@ -1,3 +1,4 @@
+import {Review} from '../learn/Review';
 import { useState } from 'react';
 import type { I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
@@ -35,6 +36,7 @@ export function InitiativeLab({
   onCopyText,
   onToast,
 }: InitiativeLabProps) {
+  const [reviewed,approve]=useState<Record<string,boolean>>({});
   const isAr = lang === 'ar';
   const [activeExp, setActiveExp] = useState<Experience | null>(null);
   const [researchLoading, setResearchLoading] = useState(false);
@@ -483,7 +485,7 @@ export function InitiativeLab({
                       {!isPub ? (
                         <button
                           type="button"
-                          disabled={publishingId === init.id}
+                          disabled={publishingId === init.id || !reviewed[init.id]}
                           onClick={() => void handlePublish(init.id)}
                           className="px-4 py-2 rounded-xl bg-emeraldBrand hover:bg-emerald-400 disabled:opacity-60 text-obsidian text-xs font-extrabold transition-all"
                         >
@@ -517,6 +519,7 @@ export function InitiativeLab({
                       </span>
                     ))}
                   </div>
+                  <Review initiative={init} lang={lang} checked={!!reviewed[init.id]} change={value=>approve(prev=>({...prev,[init.id]:value}))}/>
                   {init.researchSources && init.researchSources.length > 0 && (
                     <div className="pt-2 border-t border-emeraldBrand/15 flex flex-wrap items-center gap-2 text-[11px]">
                       <span className="font-bold text-inkMuted">

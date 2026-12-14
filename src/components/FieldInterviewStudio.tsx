@@ -497,7 +497,7 @@ export function FieldInterviewStudio({
           {/* 3 INPUT METHODS CARD */}
           <div className="bg-surface rounded-3xl border border-emeraldBrand/15 shadow-card overflow-hidden">
             <div
-              role="tablist"
+              role="group" aria-label={isAr?'طريقة إدخال الخبرة':'Input method'}
               className="grid grid-cols-3 border-b border-emeraldBrand/15 bg-obsidian/70 p-1.5 gap-1"
             >
               {(
@@ -510,8 +510,7 @@ export function FieldInterviewStudio({
                 <button
                   key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={inputMethod === tab.id}
+                  aria-pressed={inputMethod === tab.id}
                   onClick={() => setInputMethod(tab.id)}
                   className={
                     inputMethod === tab.id
@@ -904,7 +903,7 @@ export function FieldInterviewStudio({
                   </h4>
                   <textarea
                     rows={2}
-                    value={editContext}
+                    aria-label={isAr?'سياق الخبرة':'Experience context'} value={editContext}
                     onChange={(e) => setEditContext(e.target.value)}
                     className="w-full rounded-xl border border-emeraldBrand/15 bg-surface p-2 text-xs text-inkLight"
                   />

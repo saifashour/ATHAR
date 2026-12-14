@@ -1,3 +1,5 @@
+import {summary,isFollow} from '../learn/impact';
+import {evidence} from '../learn/model';
 import { useState } from 'react';
 import type { I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
@@ -23,11 +25,19 @@ export function ImpactObservatory({
   authToken,
   experiences,
   initiatives,
-  sessions,
+  sessions: allSessions,
   impactChains,
   onToast,
 }: ImpactObservatoryProps) {
+  const report=summary(allSessions,Date.now());
+  const sessions=allSessions.filter(s=>!isFollow(s));
   const isAr = lang === 'ar';
+  const tr=(a:string,b:string)=>isAr?a:b;
+  const showGap=(session:LearnerSession)=>{
+    const v=evidence(session.identifiedGap);
+    if(!v)return session.identifiedGap;
+    return tr('قبل ','Before ')+v.before+'% · '+tr('بعد ','After ')+v.after+'% · '+(v.left.join(' / ')||tr('لا أخطاء بعدية','No transfer errors'));
+  };
   const pubCount = initiatives.filter((i) => i.status === 'published').length;
   const graph = buildLineageGraph(experiences, initiatives, impactChains);
 
@@ -117,6 +127,17 @@ export function ImpactObservatory({
         </div>
       </div>
 
+      <section className="bg-surface rounded-3xl p-6 border border-emeraldBrand/15 space-y-4">
+        <h2 className="font-bold text-xl text-inkLight">{tr('فجوات المهارات','Skill gaps')}</h2>
+        <p className="text-inkMuted">{tr('جلسات تكيّفية مكتملة ضمن السجلات المحمّلة','Completed adaptive sessions in loaded records')} · {report.assessed}</p>
+        {report.n>0&&<>
+        <div className="grid gap-3 sm:grid-cols-3">{[[tr('قبل التدريب','Before'),report.before],[tr('موقف جديد','Transfer'),report.after],[tr('أخطاء أولية صُحّحت','Initial misses corrected'),report.closure]].map(([name,value])=><div key={name} className="bg-obsidian rounded-xl p-4 text-inkLight">{name}<strong className="block text-emeraldBrand text-2xl">{value===null?tr('لا تنطبق','N/A'):value+'%'}</strong></div>)}</div>
+        <p className="text-inkLight">{tr('الأسئلة المتناظرة','Matched skill pairs')} · {report.n} · {tr('تصحيح الأخطاء','Corrections')} <bdi>{report.fixed}/{report.gaps}</bdi></p>
+        {report.top.length>0&&<><h3 className="font-bold text-inkLight">{tr('أكثر المهارات التي بقيت بحاجة إلى تدريب','Most frequent outstanding skills')}</h3><ul>{report.top.map(([skill,num])=><li key={skill} className="text-inkLight"><bdi>{skill}</bdi> · {num}</li>)}</ul></>}
+        <p className="text-inkLight">{tr('متابعة ٤٨ ساعة حسب إفادة المشاركين','Self-reported 48-hour follow-up')} · {tr('الجلسات المستحقة','Eligible')} {report.eligible} · {tr('الردود','Replies')} {report.responded} · {tr('نفّذوا خطوة','Took action')} {report.applied}</p>
+        </>}
+        <small className="text-inkMuted">{tr('الأرقام تخصّ الجلسات ضمن حدّ التحميل الحالي (١٠٠ سجل). قد يشارك الشخص أكثر من مرة. لا يُعدّ عدم الرد إخفاقًا.','Counts refer to sessions within the 100-record load limit. One person can participate twice. Missing replies are not failures.')}</small>
+      </section>
       {/* Interactive SVG Impact Lineage Map */}
       <div className="bg-surface rounded-3xl p-6 border border-emeraldBrand/15 shadow-card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -258,9 +279,7 @@ export function ImpactObservatory({
                   className="p-3.5 rounded-2xl bg-obsidian border border-emeraldBrand/15 text-xs space-y-1"
                 >
                   <div className="flex items-center justify-between font-bold text-inkLight">
-                    <span>
-                      {c.fromLearner} → {c.toRecipient}
-                    </span>
+                    <span>{canAccessExecutor?c.fromLearner+' / '+c.toRecipient:tr('مشاركة مبادرة','Initiative share')}</span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] ${
                         c.opened
@@ -270,7 +289,7 @@ export function ImpactObservatory({
                     >
                       {c.opened
                         ? isAr
-                          ? 'تم الفتح والتفاعل'
+                          ? 'فُتح الرابط'
                           : 'Opened'
                         : isAr
                           ? 'تم التمرير'
@@ -304,7 +323,7 @@ export function ImpactObservatory({
                     <span className="text-emeraldBrand">{s.score}%</span>
                   </div>
                   <p className="text-inkMuted">
-                    {isAr ? 'الفجوة المرصودة:' : 'Observed Gap:'} {s.identifiedGap}
+                    {isAr ? 'الفجوة المرصودة:' : 'Observed Gap:'} {showGap(s)}
                   </p>
                 </div>
               ))
