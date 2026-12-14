@@ -180,7 +180,7 @@ then choose the base activities to complete the exercise without AI.
 ## Vercel deployment
 
 The root vercel.json builds the full Vite app and rewrites API calls to the Express
-adapter in api/athar.mjs. Use Node 24. The server-only settings are GEMINI_API_KEY
+adapter in api/athar.js. Use Node 24. The server-only settings are GEMINI_API_KEY
 for assessment, TEAM_ACCESS_CODE for team sign-in, a long random SESSION_SECRET
 shared across instances and ATHAR_POSTGRES_URL for persistent field data. Use a
 private TLS Postgres database with permission to create the two athar_clinic tables.

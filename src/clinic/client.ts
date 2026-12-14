@@ -1,3 +1,4 @@
+import { apiPath } from '../services/endpoint';
 import { useEffect, useState } from 'react';
 import type { Listing } from './core';
 export async function clinic<T>(
@@ -6,7 +7,7 @@ export async function clinic<T>(
   token?: string | null,
   signal?: AbortSignal,
 ): Promise<T> {
-  const r = await fetch('/api/clinic/' + op, {
+  const r = await fetch(apiPath('/api/clinic/' + op), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: JSON.stringify(body),
@@ -33,12 +34,26 @@ export function useCatalog(test: boolean, token?: string | null, change = 0) {
   return list;
 }
 export function useStatus() {
-  const [state, set] = useState<{ configured: boolean; revision: string;storage?:string }>();
+  const [state, set] = useState<{
+    configured: boolean;
+    revision: string;
+    storage?: string;
+    failure?: string;
+  }>();
   useEffect(() => {
-    fetch('/api/clinic/status', { cache: 'no-store', signal: AbortSignal.timeout(6000) })
-      .then((r) => r.json())
+    fetch(apiPath('/api/clinic/status'), { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+      .then((r) => {
+        if (!r.ok) throw Error('HTTP ' + r.status);
+        return r.json();
+      })
       .then(set)
-      .catch(() => set({ configured: false, revision: '—' }));
+      .catch((err) =>
+        set({
+          configured: false,
+          revision: '—',
+          failure: /^HTTP [0-9]{3}$/.test(err.message) ? err.message : 'offline',
+        }),
+      );
   }, []);
   return state;
 }

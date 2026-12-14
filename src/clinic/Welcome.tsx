@@ -1,3 +1,4 @@
+import { buildId } from '../services/endpoint';
 import { useState } from 'react';
 import {
   AudioLines,
@@ -101,21 +102,36 @@ export function Welcome({ lang, invite }: { lang: Lang; invite: Invitation }) {
             )}
           </p>
           <b>
-            {t('التطبيق الكامل', 'Full application')} · <bdi>{state?.revision || '…'}</bdi>
+            {t('إصدار الواجهة', 'App build')} · <bdi>{buildId}</bdi>
+            <br />
+            {t('الخادم', 'Server')} · <bdi>{state?.failure || state?.revision || '…'}</bdi>
           </b>
           <p>
             {!state
               ? t('جارٍ التحقّق…', 'Checking…')
-              : state.configured
+              : state.failure
                 ? t(
-                    'تم ضبط مفتاح الخدمة. يُختبر الاتصال عند بدء التقييم.',
-                    'Service key configured. Availability is checked during assessment.',
+                    'تعذّر الوصول إلى خادم المقابلات. التدريب الذاتي متاح.',
+                    'Interview server unavailable. Self-practice is available.',
                   )
-                : t(
-                    'التقييم الآلي غير متاح حاليًا. يمكنك التدريب بنفسك.',
-                    'AI scoring unavailable. Self-practice is available.',
-                  )}
+                : state.configured
+                  ? t(
+                      'تم ضبط مفتاح الخدمة. يُختبر الاتصال عند بدء التقييم.',
+                      'Service key configured. Availability is checked during assessment.',
+                    )
+                  : t(
+                      'التقييم الآلي غير متاح حاليًا. يمكنك التدريب بنفسك.',
+                      'AI scoring unavailable. Self-practice is available.',
+                    )}
           </p>
+          {state?.storage === 'practice' && (
+            <small>
+              {t(
+                'وضع التدريب فقط. حفظ القياسات الميدانية غير مفعّل.',
+                'Practice only. Field records are disabled.',
+              )}
+            </small>
+          )}
         </Dialog>
       )}
     </>

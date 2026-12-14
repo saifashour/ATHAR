@@ -1,3 +1,4 @@
+import {apiPath} from './endpoint.ts';
 import type { InterviewRequest,PersonalResponse } from '../learn/personal.ts';
 import type { Experience, GapReport, InitiativeComponent, Lang, LearnerSession, MentorMessage, ResearchSource } from '../types.ts';
 
@@ -18,7 +19,7 @@ async function apiFetch<T>(
     headers['Authorization'] = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(url, {
+  const response = await fetch(apiPath(url), {
     method: options.method || 'GET',
     signal:options.signal,
     headers,
