@@ -38,6 +38,7 @@ export function useStatus() {
     configured: boolean;
     revision: string;
     storage?: string;
+    renderLocal?: boolean;
     failure?: string;
   }>();
   useEffect(() => {

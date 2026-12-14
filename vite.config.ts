@@ -3,13 +3,14 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import { releaseId } from './server/revision.ts';
 
 export default defineConfig(({mode}) => {
   const outDir = mode==='practice'?'dist-practice':'dist';
   return {
     build:{outDir},
     define: {
-      __ATHAR_BUILD__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || process.env.ATHAR_REVISION || 'clinic-2').slice(0,10)),
+      __ATHAR_BUILD__: JSON.stringify(releaseId(process.env, 'clinic-2')),
       __ATHAR_SERVERLESS__: JSON.stringify(process.env.VERCEL === '1')
     },
     plugins: [

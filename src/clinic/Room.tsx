@@ -377,8 +377,17 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
                       onChange={(e) => update({ record: e.target.checked })}
                     />{' '}
                     {t(
-                      'أوافق على حفظ الدرجات والفجوات دون اسمي لمدة ٩٠ يومًا لقياس الأثر وتفعيل متابعة ٤٨ ساعة.',
-                      'Save scores and gaps without my name for 90 days to measure progress and enable a 48-hour check-in.',
+                      'أوافق على حفظ الدرجات والفجوات دون اسمي لمدة تصل إلى ٩٠ يومًا لقياس الأثر وتفعيل متابعة ٤٨ ساعة.',
+                      'Save scores and gaps without my name for up to 90 days to measure progress and enable a 48-hour check-in.',
+                    )}
+                    {state?.renderLocal && (
+                      <small>
+                        {' '}
+                        {t(
+                          'قد يتوقف رابط المتابعة إذا أُعيد تشغيل الخادم دون تخزين دائم.',
+                          'Without persistent storage, a server restart can invalidate the check-in link.',
+                        )}
+                      </small>
                     )}
                   </label>
                 )}

@@ -80,6 +80,14 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
           'Get the contributor’s permission. Send only a redacted incident to Gemini. Learners will see the approved rule.',
         )}
       </p>
+      {service?.renderLocal && (
+        <p role="status" className="clinic-warning">
+          {t(
+            'المقابلات والنتائج محفوظة محليًا. قبل النشر الميداني، تأكد أن ملف SQLite على قرص دائم أو اضبط ATHAR_POSTGRES_URL. قد تؤدي إعادة التشغيل إلى فقدان النتائج وتعطّل روابط المتابعة.',
+            'Interviews and results are local. Before field use, keep SQLite on a persistent disk or set ATHAR_POSTGRES_URL. A restart could otherwise erase results and break check-in links.',
+          )}
+        </p>
+      )}
       {service?.storage === 'practice' && (
         <p role="status" className="clinic-warning">
           {t(

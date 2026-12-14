@@ -124,6 +124,17 @@ export function Welcome({ lang, invite }: { lang: Lang; invite: Invitation }) {
                       'AI scoring unavailable. Self-practice is available.',
                     )}
           </p>
+          {state?.renderLocal && (
+            <small>
+              {t(
+                'النتائج محفوظة محليًا على Render. قد تضيع عند إعادة التشغيل إذا لم يكن التخزين دائمًا.',
+                'Results are stored locally on Render. Without a persistent disk, a restart can erase them.',
+              )}
+            </small>
+          )}
+          {state?.storage === 'postgres' && (
+            <small>{t('التخزين المضبوط للمقابلات · PostgreSQL', 'Interview storage configured · PostgreSQL')}</small>
+          )}
           {state?.storage === 'practice' && (
             <small>
               {t(

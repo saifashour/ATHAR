@@ -1,5 +1,6 @@
 import { randomBytes, createHash, randomInt } from 'node:crypto';
 import { privateDatabase, seal, unseal } from './clinic-storage.ts';
+import { releaseId } from './revision.ts';
 import { Router } from 'express';
 import { verifySessionToken, extractBearerToken } from './auth.ts';
 import { clinicModel } from './gemini.ts';
@@ -50,18 +51,9 @@ export function configured() {
 }
 export function clinicRouter(generate?: Generator, now = Date.now) {
   const router = Router();
-  const revision =
-    [
-      process.env.ATHAR_REVISION,
-      process.env.RENDER_GIT_COMMIT,
-      process.env.COMMIT_SHA,
-      process.env.GITHUB_SHA,
-      process.env.RAILWAY_GIT_COMMIT_SHA,
-      process.env.VERCEL_GIT_COMMIT_SHA,
-    ]
-      .find((v) => v && /^[a-zA-Z0-9._-]+$/.test(v))
-      ?.slice(0, 12) || 'clinic-v1';
+  const revision = releaseId(process.env, 'clinic-v1');
   const { query, enabled, kind } = privateDatabase(now);
+  const renderLocal = !!process.env.RENDER_SERVICE_ID && kind === 'sqlite';
   const portable = !!process.env.VERCEL;
   function screen(run: Run) {
     if (!portable || ['result', 'pending'].includes(run.panel.stage)) return run.panel;
@@ -109,7 +101,7 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
     next();
   });
   router.get('/status', (_req, res) =>
-    res.json({ configured: canGenerate(), build: 'full', revision, storage: kind }),
+    res.json({ configured: canGenerate(), build: 'full', revision, storage: kind, renderLocal }),
   );
   router.post('/:op', async (req, res) => {
     const op = req.params.op,
