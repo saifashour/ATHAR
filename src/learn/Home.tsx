@@ -232,7 +232,7 @@ export function Home({
                   <div className="meta">
                     <span>
                       {c.local ? <GraduationCap /> : <Users />}
-                      {c.local ? t('خبرات عملية · تدريب', 'Practice-inspired') : t('خبرة مجتمعية', 'Community')}
+                      {c.local ? t('تدريب مستوحى من الخبرات', 'Experience-inspired practice') : t('خبرة مجتمعية', 'Community')}
                     </span>
                     <span>
                       {c.local ? (
@@ -299,8 +299,8 @@ export function Home({
       <div className="line foot">
         <small>
           {t(
-            'التدريبات العملية منفصلة عن إحصاءات المبادرات الميدانية.',
-            'Practice activities are separate from field initiative statistics.',
+            'التدريبات المستوحاة من الخبرات أمثلة تعليمية، وليست مقابلات ميدانية موثّقة؛ نتائجها منفصلة عن إحصاءات الأثر.',
+            'Experience-inspired exercises are authored practice, not documented field interviews; their results are separate from field impact statistics.',
           )}
         </small>
         <button className="plain" onClick={() => show('reset')}>
