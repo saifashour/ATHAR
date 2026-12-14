@@ -27,7 +27,7 @@ const simulate = async (context: any, lang: string, count: number, build: boolea
       question: 'What have you tried with your ' + context.situation + '?',
       suggestions: ['Only coursework', 'A small volunteer project', 'Already working'],
     };
-  const topic = context.situation + ' with ' + context.followUp.reply;
+  const topic = context.situation + (context.followUp ? ' with ' + context.followUp.reply : '');
   return {
     title: 'Prepare for ' + topic,
     brief: 'Start with one concrete example.',
@@ -154,7 +154,7 @@ test('skill references are canonical and personalized text stays out of measurem
   );
   assert.doesNotMatch(encodeEvidence(applied, s), /design portfolio|First internship/);
 });
-test('React journey: diagnosis, free text, adaptive follow-up, alternate practice, transfer and private draft', async () => {
+test('React journey: diagnosis, optional goal, one-step personalisation, alternate practice, transfer and private draft', async () => {
   const dom = new JSDOM('<!doctype html><html lang="en"><body><div id="root"></div></body></html>', {
     url: 'https://example.org',
   });
@@ -193,7 +193,10 @@ test('React journey: diagnosis, free text, adaptive follow-up, alternate practic
   const enter = async (value: string) => {
     const area = el.querySelector('textarea')!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(area, value);
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        area,
+        value,
+      );
       area.dispatchEvent(new window.Event('input', { bubbles: true }));
     });
   };
@@ -214,16 +217,15 @@ test('React journey: diagnosis, free text, adaptive follow-up, alternate practic
       await button('Continue');
     }
     await select(3);
-    await button('Start interview');
+    await button('Tailor practice');
     assert.ok(el.querySelector('textarea'));
     assert.equal(calls.length, 0);
     await enter('design portfolio');
-    await button('Continue with Gemini');
-    assert.match(el.textContent!, /What have you tried with your design portfolio/);
-    await button('Only coursework');
-    await button('Create my initiative');
-    assert.equal(calls.length, 2);
-    assert.match(el.textContent!, /design portfolio with Only coursework/);
+    await button('Personalise my practice');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].mode, 'learning');
+    assert.equal(calls[0].followUp, undefined);
+    assert.match(el.textContent!, /design portfolio/);
     await button('Start practice');
     assert.match(el.textContent!, /Rehearse/);
     await select(0);
@@ -244,7 +246,7 @@ test('React journey: diagnosis, free text, adaptive follow-up, alternate practic
     assert.match(el.textContent!, /You corrected 2 of 2/);
     assert.match(el.textContent!, /Your opening for design portfolio/);
     assert.ok(el.querySelector('textarea'));
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1);
   } finally {
     await act(async () => root.unmount());
     atharApi.personalize = original;
@@ -257,10 +259,7 @@ test('server rejects unapproved and test initiatives and routes samples through 
   const prev = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-client-test-only';
   const orig = globalThis.fetch;
-  const probe = {
-    question: 'Which project do you want to discuss?',
-    suggestions: ['Studio', 'Group', 'Volunteer'],
-  };
+  const learning = { ...intake, mode: 'learning' };
   const calls: string[] = [];
   const fakeDoc = (value: any): any => {
     if (Array.isArray(value)) return { arrayValue: { values: value.map(fakeDoc) } };
@@ -289,9 +288,11 @@ test('server rejects unapproved and test initiatives and routes samples through 
       return Response.json(doc.mapValue);
     }
     calls.push(String(options?.body));
+    const context = JSON.parse(JSON.parse(String(options?.body)).contents[0].parts[0].text);
+    const generated = await simulate(context, 'en', 2, true);
     return Response.json({
       candidates: [
-        { content: { role: 'model', parts: [{ text: JSON.stringify(probe) }] }, finishReason: 'STOP' },
+        { content: { role: 'model', parts: [{ text: JSON.stringify(generated) }] }, finishReason: 'STOP' },
       ],
     });
   };
@@ -316,18 +317,79 @@ test('server rejects unapproved and test initiatives and routes samples through 
   };
   try {
     assert.equal((await invoke({ ...intake, testMode: true })).code, 403);
-    const field = { ...intake, id: 'init_1', sample: false };
+    assert.equal((await invoke(intake)).code, 403);
+    assert.equal((await invoke({ ...learning, followUp })).code, 403);
+    const field = { ...learning, id: 'init_1', sample: false };
     assert.equal((await invoke(field)).code, 404);
     assert.equal(calls.length, 0);
     published = true;
-    assert.deepEqual(await invoke(field), { code: 200, result: { probe } });
+    const publishedResult = await invoke(field);
+    assert.equal(publishedResult.code, 200);
+    assert.equal(publishedResult.result.program.activities.length, 2);
     assert.match(calls[0], /Published content/);
     assert.doesNotMatch(calls[0], /Do Not Forward|Hidden notes/);
-    assert.deepEqual(await invoke(intake), { code: 200, result: { probe } });
+    const local = await invoke(learning);
+    assert.equal(local.code, 200);
+    assert.equal(local.result.program.activities.length, 2);
     assert.equal(calls.length, 2);
   } finally {
     globalThis.fetch = orig;
     if (prev === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = prev;
+  }
+});
+
+test('digital lessons distinguish a wrong answer, uncertainty and mastery without an interview or access to transfer items', async () => {
+  const run = async (answers: number[], situation: string) => {
+    const requests: any[] = [];
+    const result = await personalize(
+      plan,
+      { ...intake, mode: 'learning', answers, situation },
+      async (...args) => {
+        requests.push(args[0]);
+        assert.equal(args[3], true);
+        return simulate(...args);
+      },
+    );
+    assert.equal(requests.length, 1);
+    assert.ok('program' in result);
+    const context = requests[0];
+    assert.ok(!Object.hasOwn(context, 'followUp'));
+    for (const u of plan.units) assert.ok(!JSON.stringify(context).includes(u.after.prompt));
+    return { skills: context.skills, program: result.program };
+  };
+  const correct = plan.units.map((u) => u.before.correct);
+  const wrong = await run(
+    correct.map((v, i) => (i === 3 ? (v + 1) % 3 : v)),
+    'design',
+  );
+  const unsure = await run(
+    correct.map((v, i) => (i === 2 ? 3 : v)),
+    'design',
+  );
+  const strong = await run(correct, 'design');
+  const other = await run(correct, 'event planning');
+  assert.equal(wrong.skills[0].support, 'guided');
+  assert.equal(unsure.skills[0].support, 'unsure');
+  assert.equal(unsure.skills[0].id, plan.units[2].id);
+  assert.equal(wrong.skills[0].id, plan.units[3].id);
+  assert.ok(strong.skills.every((x: any) => x.support === 'stretch'));
+  assert.notEqual(wrong.program.activities[0].task, unsure.program.activities[0].task);
+  assert.notEqual(strong.program.activities[0].task, other.program.activities[0].task);
+});
+test('a generic repeated task or example cannot pass validation as personalised practice', async () => {
+  for (const key of ['task', 'example']) {
+    let calls = 0;
+    await assert.rejects(
+      () =>
+        personalize(plan, { ...intake, mode: 'learning' }, async (...args) => {
+          const v = await simulate(...args);
+          v.activities[1][key] = v.activities[0][key];
+          ++calls;
+          return v;
+        }),
+      InterviewError,
+    );
+    assert.equal(calls, 2);
   }
 });

@@ -1,3 +1,4 @@
+import {LockKeyhole} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
@@ -117,7 +118,7 @@ export function TeamPortalModal({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="w-8 h-8 rounded-xl bg-emeraldBrand/15 text-emeraldBrand flex items-center justify-center text-sm">
-              🔒
+              <LockKeyhole size={18} aria-hidden="true"/>
             </span>
             <h3 id="team-portal-modal-title" className="text-base font-extrabold text-inkLight">
               {t.teamModalTitle}
@@ -150,7 +151,7 @@ export function TeamPortalModal({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder={t.teamCodePlaceholder}
-              className="w-full rounded-xl border border-emeraldBrand/25 bg-obsidian px-3.5 py-2.5 text-sm text-inkLight font-mono tracking-widest focus:outline-none focus:border-emeraldBrand"
+              className="w-full rounded-xl border border-emeraldBrand/25 bg-obsidian px-3.5 py-2.5 text-sm text-inkLight tracking-normal focus:outline-none focus:border-emeraldBrand"
             />
           </div>
 
@@ -169,7 +170,7 @@ export function TeamPortalModal({
                 value={confirmCode}
                 onChange={(e) => setConfirmCode(e.target.value)}
                 placeholder={t.teamCodeConfirmPlaceholder}
-                className="w-full rounded-xl border border-emeraldBrand/25 bg-obsidian px-3.5 py-2.5 text-sm text-inkLight font-mono tracking-widest focus:outline-none focus:border-emeraldBrand"
+                className="w-full rounded-xl border border-emeraldBrand/25 bg-obsidian px-3.5 py-2.5 text-sm text-inkLight tracking-normal focus:outline-none focus:border-emeraldBrand"
               />
             </div>
           )}

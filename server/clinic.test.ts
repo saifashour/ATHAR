@@ -84,9 +84,10 @@ test('same measurement basis for improvement, decline, stability; no cap at 100,
   assert.equal(summarise([], 0).mean, null);
 });
 
+const fixtureToken = issueSessionToken();
 async function runFixture(
   fn: (
-    call: (op: string, b?: any, team?: boolean, code?: number) => Promise<any>,
+    call: (op: string, b?: any, team?: boolean | string, code?: number) => Promise<any>,
     advance: () => void,
     events: any[],
   ) => Promise<void>,
@@ -141,15 +142,20 @@ async function runFixture(
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = 'http://127.0.0.1:' + (server.address() as any).port;
-  const token = issueSessionToken();
+  const token = fixtureToken;
   try {
     await fn(
-      async (op, b = {}, team = false, code = 200) => {
+      async (
+        op,
+        b = {},
+        team: boolean | string = ['catalog', 'begin', 'step', 'end'].includes(op),
+        code = 200,
+      ) => {
         const r = await fetch(base + '/' + op, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(team ? { Authorization: 'Bearer ' + token } : {}),
+            ...(team ? { Authorization: 'Bearer ' + (typeof team === 'string' ? team : token) } : {}),
           },
           body: JSON.stringify({ lang: 'en', ...b }),
         });
@@ -180,34 +186,34 @@ test('publication, authenticated report, private independent scoring, retry and 
     await call('report', {}, false, 403);
     await call('approve', { book, approved: true }, false, 403);
     await call('approve', { book }, true, 400);
-    const listing = await call('approve', { book, approved: true }, true);
-    assert.deepEqual(await call('catalog'), [listing]);
-    await call('catalog', { test: true }, false, 403);
-    assert.deepEqual(await call('catalog', { test: true }, true), []);
+    const listing = await call('approve', { book, approved: true, publishLesson: true }, true);
+    assert.deepEqual(await call('learn/catalog'), [listing]);
+    await call('learn/catalog', { test: true }, false, 403);
+    assert.deepEqual(await call('learn/catalog', { test: true }, true), []);
     const opening = begin(listing.id);
-    const s = await call('begin', opening);
-    assert.deepEqual(await call('begin', opening), s);
+    const s = await call('learn/begin', opening);
+    assert.deepEqual(await call('learn/begin', opening), s);
     const first = advance(s, 'We built a dashboard');
-    const probe = await call('step', first);
-    assert.equal(probe.stage, 'probe');
-    assert.deepEqual(await call('step', first), probe);
-    await call('step', advance(s, 'Different answer'), false, 409);
-    const lesson = await call('step', advance(probe, 'I helped. me@example.com'));
+    const lesson = await call('learn/step', first);
+    assert.equal(lesson.stage, 'lesson');
+    assert.deepEqual(await call('learn/step', first), lesson);
+    await call('learn/step', advance(s, 'Different answer'), false, 409);
+    assert.ok(!events.some((x) => x.role === 'Interviewer'));
     assert.equal(lesson.before.total, 3);
     assert.deepEqual(lesson.focus, [1]);
     assert.ok(!JSON.stringify(events).includes('me@example.com'));
-    const retry = await call('step', advance(lesson, 'Attempt'));
+    const retry = await call('learn/step', advance(lesson, 'Attempt me@example.com'));
     assert.equal(retry.stage, 'feedback');
-    const challenge = await call('step', advance(retry, 'Revised'));
+    const challenge = await call('learn/step', advance(retry, 'Revised'));
     assert.equal(challenge.stage, 'challenge');
     assert.notEqual(s.prompt, challenge.prompt);
     assert.ok(!JSON.stringify(events).includes(challenge.prompt));
-    await call('step', advance(challenge, 'REVISED!'), false, 422);
-    await call('step', advance(challenge, 'We built a dashboard'), false, 422);
-    const result = await call('step', advance(challenge, 'Checked all the records'));
+    await call('learn/step', advance(challenge, 'REVISED!'), false, 422);
+    await call('learn/step', advance(challenge, 'We built a dashboard'), false, 422);
+    const result = await call('learn/step', advance(challenge, 'Checked all the records'));
     assert.equal(result.difference, 3);
     assert.equal(result.after.total, 6);
-    await call('step', advance(result, 'Again'), false, 409);
+    await call('learn/step', advance(result, 'Again'), false, 409);
     const payload = { key: result.returnKey, reply: 'yes', proof: 'Redacted work', share: true };
     await call('follow', payload, false, 409);
     const r = await call('report', {}, true);
@@ -292,7 +298,7 @@ test('serverless practice continues on a fresh host, rejects altered and expired
     });
     await runFixture(async (call) => {
       const first = { ...advance(state, 'We built a tool'), continuation: state.continuation };
-      await call('step', { ...first, continuation: 'changed' + state.continuation }, false, 410);
+      await call('step', { ...first, continuation: 'changed' + state.continuation }, true, 410);
       state = await call('step', first);
       assert.equal(state.stage, 'probe');
     });
@@ -306,7 +312,7 @@ test('serverless practice continues on a fresh host, rejects altered and expired
       await call(
         'step',
         { ...advance(state, 'One more thing'), continuation: state.continuation },
-        false,
+        true,
         410,
       );
     });
@@ -319,5 +325,76 @@ test('serverless practice continues on a fresh host, rejects altered and expired
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
+  }
+});
+
+test('only a reviewed e-lesson can be opened by a learner and each session stays in its own channel', async () => {
+  await runFixture(async (call, _, events) => {
+    const privateSource = await call('approve', { book, approved: true }, true);
+    assert.deepEqual(await call('learn/catalog'), []);
+    assert.equal((await call('catalog', {}, true))[0].id, privateSource.id);
+    for (const op of [
+      'begin',
+      'step',
+      'end',
+      'catalog',
+      'draft',
+      'approve',
+      'report',
+      'pack-source',
+      'open-source',
+    ]) {
+      await call(op, { ...begin(), role: 'team', auth: true }, false, 403);
+    }
+    await call('learn/draft', {}, true, 403);
+    await call('learn/begin', begin(), false, 403);
+    await call('learn/begin', begin(privateSource.id), false, 404);
+    const pub = await call('approve', { book, approved: true, publishLesson: true }, true);
+    assert.notEqual(pub.id, privateSource.id);
+    assert.deepEqual(await call('learn/catalog'), [pub]);
+    await call('learn/begin', { ...begin(pub.id), test: true }, false, 403);
+    const s = await call('begin', begin(pub.id), true);
+    const task = advance(s, 'We built software');
+    await call('learn/step', task, false, 403);
+    await call('learn/step', task, true, 403);
+    await call('step', task, issueSessionToken(), 403);
+    await call('learn/end', { sid: s.sid }, false, 403);
+    assert.equal(events.length, 0);
+    assert.equal((await call('step', task, true)).stage, 'probe');
+    const participant = await call('learn/begin', begin(pub.id));
+    await call('step', advance(participant, 'hello'), true, 403);
+    const alternative = await call('learn/begin', begin(pub.id));
+    const first = await call('learn/step', advance(participant, 'We built software'));
+    const second = await call('learn/step', advance(alternative, 'I wrote software'));
+    assert.deepEqual(first.focus, [1]);
+    assert.deepEqual(second.focus, [3]);
+    assert.notEqual(first.prompt, second.prompt);
+    assert.equal(events.filter((e) => e.role === 'Interviewer').length, 1);
+  });
+});
+test('field recordings are sealed before storage and cannot be opened under another id, test environment or anonymous session', async () => {
+  const old = process.env.ATHAR_SOURCE_KEY;
+  process.env.ATHAR_SOURCE_KEY = randomUUID();
+  try {
+    await runFixture(async (call) => {
+      const experience = {
+        id: 'exp_13',
+        lang: 'ar',
+        createdAt: Date.now(),
+        transcript: 'confidential story',
+        contributorName: 'Private Person',
+      };
+      const record = await call('pack-source', { experience }, true);
+      assert.doesNotMatch(JSON.stringify(record), /confidential story|Private Person/);
+      const request = { id: record.id, encrypted: record.facts.encrypted };
+      assert.deepEqual(await call('open-source', request, true), experience);
+      await call('open-source', request, false, 403);
+      await call('open-source', { ...request, test: true }, true, 404);
+      await call('open-source', { ...request, id: 'exp_other' }, true, 404);
+      await call('open-source', { ...request, encrypted: 'invalid' + request.encrypted }, true, 404);
+    });
+  } finally {
+    if (old === undefined) delete process.env.ATHAR_SOURCE_KEY;
+    else process.env.ATHAR_SOURCE_KEY = old;
   }
 });

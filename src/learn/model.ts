@@ -85,6 +85,7 @@ export function clearSession() {
       .forEach((k) => sessionStorage.removeItem(k));
   } catch {}
 }
+export const lessonKey = (test: boolean, id: string) => 'athar:lesson:' + test + ':' + id;
 export function journeyKey(id: string, lang: string, testMode: boolean, local: boolean) {
   return [
     'athar',
@@ -97,7 +98,8 @@ export function journeyKey(id: string, lang: string, testMode: boolean, local: b
 }
 export function modeFor(unit: Unit, s: Progress) {
   const attempts = s.attempts[unit.id] || [];
-  if (attempts.length > 1 || (attempts.length === 1 && attempts[0] !== unit.decision.correct)) return 'coach';
+  if (attempts.length > 1 || (attempts.length === 1 && attempts[0] !== unit.decision.correct))
+    return 'coach';
   return s.before[unit.id] === unit.before.correct ? 'fast' : 'guide';
 }
 export function reviewOrder(units: Unit[], s: Progress) {

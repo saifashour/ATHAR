@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { MessagesSquare, Sparkles, LoaderCircle, ShieldCheck } from 'lucide-react';
+import { Sparkles, LoaderCircle, ShieldCheck } from 'lucide-react';
 import type { Lang } from '../types';
 import type { Plan, Progress } from './model';
-import { edition, scrub, type Probe, type PersonalPlan, type InterviewRequest } from './personal';
+import { edition, scrub, type PersonalPlan, type InterviewRequest } from './personal';
 import { atharApi } from '../services/api';
 import { Dictate, Listen } from './Access';
 
@@ -19,20 +19,10 @@ type Props = {
 export function Interview({ id, plan, progress, lang, sample, testMode, token, finish }: Props) {
   const t = (a: string, b: string) => (lang === 'ar' ? a : b);
   const [situation, describe] = useState(''),
-    [reply, answer] = useState('');
-  const [probe, ask] = useState<Probe | null>(null),
     [busy, wait] = useState(false),
     [error, report] = useState('');
   const active = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const value = probe ? reply : situation,
-    set = probe ? answer : describe;
-  const question =
-    probe?.question || t('ما الموقف الذي تريد أن تتدرّب عليه؟', 'What situation would you like to practise?');
-  const help = t(
-    'اذكر ما تحاول إنجازه وما يعيقك، دون أسماء أو معلومات شخصية.',
-    'Describe your goal and obstacle. Leave out names and personal information.',
-  );
   const primary = plan.units.find((u) => u.id === progress.ids[0]);
   const limit = 500;
   const hint = sample
@@ -57,9 +47,9 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
       active.current?.abort();
       active.current = null;
     };
-  }, [probe]);
+  }, []);
   async function send() {
-    if (!value.trim() || active.current) return;
+    if (active.current) return;
     const body: InterviewRequest = {
       id,
       lang,
@@ -70,19 +60,18 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
       picks: progress.picks,
       simple: document.documentElement.classList.contains('a-simple'),
       answers: plan.units.map((u) => progress.before[u.id]),
-      situation: scrub(situation),
-      ...(probe ? { followUp: { question: probe.question, reply: scrub(reply) } } : {}),
+      mode: 'learning',
+      situation: scrub(situation) || scrub(plan.title).slice(0, limit),
     };
     const controller = new AbortController();
     active.current = controller;
     wait(true);
     report('');
-    const timer = window.setTimeout(() => controller.abort(), probe ? 85000 : 43000);
+    const timer = window.setTimeout(() => controller.abort(), 85000);
     try {
       const result = await atharApi.personalize(body, token, controller.signal);
       if (active.current !== controller) return;
-      if ('probe' in result && !probe) ask(result.probe);
-      else if ('program' in result && probe) finish(result.program);
+      if ('program' in result) finish(result.program);
       else throw Error('unexpected_response');
     } catch (err) {
       if (active.current === controller) report(err instanceof Error ? err.message : 'failed');
@@ -103,79 +92,72 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
     <div className="paper stack">
       <div className="line">
         <strong className="kicker">
-          <MessagesSquare />
-          {t('مقابلة قصيرة', 'Short interview')} <bdi>{probe ? 2 : 1} / 2</bdi>
+          <Sparkles />
+          {t('تخصيص التدريب', 'Tailor practice')}
         </strong>
         <Listen
-          key={question}
           lang={lang}
-          text={[question, help, ...(probe?.suggestions || [])].join('. ')}
+          text={plan.units
+            .map(
+              (u) =>
+                u.title +
+                ' ' +
+                (progress.before[u.id] === u.before.correct
+                  ? t('نقطة قوة', 'Strength')
+                  : t('للتدريب', 'Practise')),
+            )
+            .join('. ')}
         />
       </div>
-      <progress aria-label={t('تقدّم المقابلة', 'Interview progress')} value={probe ? 2 : 1} max={2} />
-      {!probe && primary && (
-        <div className="example">
-          <b>
-            {progress.before[primary.id] === primary.before.correct
-              ? t('نقطة البداية', 'Starting point')
-              : t('أول مهارة تحتاج إلى تدريب', 'First skill to practise')}
-          </b>{' '}
-          · {primary.title}
-        </div>
-      )}
-      <h1 ref={heading} id="intake-prompt" tabIndex={-1}>
-        {question}
+      <h1 ref={heading} tabIndex={-1}>
+        {t('من وين نبدأ؟', 'Where should you start?')}
       </h1>
-      {probe ? (
-        <>
-          <p>
-            {t(
-              'اختر ردًا قريبًا من وضعك وعدّله، أو اكتب ردّك الخاص.',
-              'Choose and edit a suggestion or write your own response.',
-            )}
-          </p>
-          <div className="stack answers">
-            {probe.suggestions.map((s) => (
-              <button
-                className={'choice ' + (reply === s ? 'selected' : '')}
-                key={s}
-                type="button"
-                disabled={busy}
-                aria-pressed={reply === s}
-                onClick={() => answer(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <p>{help}</p>
+      {primary && (
+        <p>
+          {progress.before[primary.id] === primary.before.correct
+            ? t('نرفع مستوى التحدّي في', 'Try a harder task in')
+            : t('نبدأ بالمهارة اللي احتجت فيها دعم', 'Start with a skill that needs practice')}{' '}
+          · <strong>{primary.title}</strong>
+        </p>
       )}
-      <textarea
-        rows={3}
-        maxLength={limit}
-        aria-labelledby="intake-prompt"
-        aria-describedby="intake-notice"
-        dir="auto"
-        placeholder={probe ? t('جوابي…', 'My reply…') : hint}
-        value={value}
-        disabled={busy}
-        onChange={(e) => set(e.target.value)}
-      />
-      {!busy && (
-        <Dictate
-          key={question}
-          lang={lang}
-          add={(text) => set((v) => (v + ' ' + text).trim().slice(0, limit))}
+      <ul className="skill-map">
+        {plan.units.map((u) => (
+          <li key={u.id}>
+            <span>{u.title}</span>
+            {progress.before[u.id] === u.before.correct ? (
+              <b>{t('إجابة صحيحة', 'Correct')}</b>
+            ) : (
+              <b className="needs">
+                {progress.before[u.id] === u.before.options.length
+                  ? t('غير متأكد', 'Unsure')
+                  : t('للتدريب', 'Practise')}
+              </b>
+            )}
+          </li>
+        ))}
+      </ul>
+      <label className="stack">
+        {t('هدفك أو موقف يهمّك (اختياري)', 'Your goal or context (optional)')}
+        <textarea
+          rows={3}
+          maxLength={limit}
+          aria-describedby="intake-notice"
+          dir="auto"
+          placeholder={hint}
+          value={situation}
+          disabled={busy}
+          onChange={(e) => describe(e.target.value)}
         />
+      </label>
+      {!busy && (
+        <Dictate lang={lang} add={(text) => describe((v) => (v + ' ' + text).trim().slice(0, limit))} />
       )}
       <div className="tip" id="intake-notice">
         <ShieldCheck />
         <span>
           {t(
-            'عند المتابعة نرسل ردّك وتفضيلات الشرح ونتائج التشخيص إلى Gemini لتخصيص التدريب. لا نحفظ نص المقابلة في المرصد. تبقى مبادرتك في هذا التبويب.',
-            'Continuing sends your reply, preferences and diagnostic results to Gemini. Interview text stays out of the dashboard. Your generated initiative stays in this tab.',
+            'عند اختيار التخصيص، نرسل هدفك وتفضيلاتك وإجابات التشخيص إلى Gemini لبناء التمارين. تجنّب الأسماء وبيانات الاتصال. تُحفظ التمارين المولّدة في هذا التبويب.',
+            'Personalisation sends your goal, preferences and diagnostic answers to Gemini. Omit names and contact details. Generated activities stay in this tab.',
           )}
         </span>
       </div>
@@ -196,37 +178,19 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
       )}
       {busy && (
         <p role="status">
-          {probe
-            ? t('نُعدّ مواقف وتمارين تناسب هدفك…', 'Creating scenarios and tasks around your goal…')
-            : t('نحضّر سؤالًا بناءً على إجابتك…', 'Preparing a follow-up based on your reply…')}
+          {t('نحضّر لك أمثلة وتمارين تناسب هدفك…', 'Preparing examples and exercises for your goal…')}
         </p>
       )}
-      <div className="line">
-        {probe && !busy && (
-          <button
-            className="plain"
-            onClick={() => {
-              ask(null);
-              answer('');
-              report('');
-            }}
-          >
-            {t('تعديل الموقف', 'Edit situation')}
-          </button>
-        )}
-        <button className="solid" disabled={!value.trim() || busy} onClick={send}>
-          {busy ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
-          {error
-            ? t('إعادة المحاولة', 'Retry')
-            : probe
-              ? t('أنشئ مبادرتي', 'Create my initiative')
-              : t('متابعة مع Gemini', 'Continue with Gemini')}
-        </button>
-      </div>
+      <button className="solid" disabled={busy} onClick={send}>
+        {busy ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+        {error
+          ? t('إعادة المحاولة', 'Retry')
+          : t('خصّص تدريبي بالذكاء الاصطناعي', 'Personalise my practice')}
+      </button>
       <button className="plain" onClick={skip}>
         {busy
           ? t('إلغاء الطلب وإكمال التدريب الأساسي', 'Cancel and use base activities')
-          : t('متابعة بالتدريب الأساسي دون توليد جديد', 'Use base activities without generation')}
+          : t('تابع بالتدريب الأساسي دون إرسال', 'Use base activities without sending')}
       </button>
     </div>
   );

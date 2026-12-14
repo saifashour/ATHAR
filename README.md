@@ -1,8 +1,8 @@
 # ATHAR · أثر
 
-The full app opens with a personal interview. Use Node 24 and a persistent single-server
-deployment. See the [interview guide](ADAPTIVE.md) for consent, team access, deployment,
-scoring, test data and limitations. For a local smoke test, open `/?clinic=first-internship`.
+Learners start in Explore and choose an online initiative. Interviews, design tools
+and detailed impact reports require team sign-in. The [field guide](ADAPTIVE.md)
+covers consent, privacy, measurement and deployment. Use Node 24.
 
 <div align="center">
 <img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />

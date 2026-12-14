@@ -68,8 +68,6 @@ interface LearnHubProps {
   onClosePlayer: () => void;
   onOpenPassImpact: (lang: Lang, initiative: Initiative) => void;
   onSaveSession: (session: LearnerSession) => Promise<void>;
-  onSwitchToInterview: () => void;
-  onSwitchToObservatory: () => void;
   onToast: (msg: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
@@ -86,13 +84,9 @@ export function LearnHub({tab,navigate,sessions,
   onClosePlayer,
   onOpenPassImpact,
   onSaveSession,
-  onSwitchToInterview,
-  onSwitchToObservatory,
   onToast,
 }: LearnHubProps) {
-  const clinics=useCatalog(testMode,authToken)
-  const [baseOnly,setBaseOnly]=useState('')
-  useEffect(()=>setBaseOnly(''),[activeInitiativeId])
+  const clinics=useCatalog(testMode,authToken,0,true)
   const [classic, setClassic] = useState(false);
   const [selectedVersion, setSelectedVersion] = useState<{id: string; lang: Lang} | null>(null);
   const originalInit = initiatives.find(i => i.id === activeInitiativeId && (i.status==='published'||canAccessExecutor)) || null;
@@ -238,11 +232,10 @@ export function LearnHub({tab,navigate,sessions,
 
   if(returnKey)return <FollowUp lang={siteLang} receipt={returnKey} exit={onClosePlayer}/>
   if(originalInit?.status==='published'&&!testMode&&new URLSearchParams(location.hash.slice(1)).has('follow'))return <Follow lang={lang} sessions={sessions} initiativeId={originalInit.id} back={onClosePlayer} save={onSaveSession}/>;
-  const linked=clinics.find(c=>c.sourceId&&c.sourceId===activeInitiativeId)
-  const chosen=clinicId||(linked&&baseOnly!==linked.id?linked.id:'')
-  if(chosen)return <Room key={chosen+testMode+Boolean(authToken)} id={chosen} title={clinics.find(c=>c.id===chosen)?.title} lang={siteLang} token={authToken} test={testMode} exit={onClosePlayer} alternative={()=>{
-    if(!clinicId&&linked)setBaseOnly(linked.id)
-    else {onClosePlayer();onOpenPlayer(ids[0])}
+  const lesson=clinics.find(c=>c.id===clinicId&&c.learning);
+  if(lesson)return <Room key={lesson.id+testMode+Boolean(authToken)} learning id={lesson.id} title={lesson.title} lang={siteLang} token={authToken} test={testMode} exit={onClosePlayer} alternative={()=>{
+    onClosePlayer();
+    if(lesson.sourceId&&published.some(i=>i.id===lesson.sourceId))onOpenPlayer(lesson.sourceId);
   }}/>
 
   const localIndex=ids.indexOf(activeInitiativeId||'');
@@ -502,7 +495,7 @@ export function LearnHub({tab,navigate,sessions,
     );
   }
 
-  return <Home invite={{start:openClinic,share:onSwitchToInterview,list:clinics,test:testMode}} key={String(testMode)} lang={siteLang} testMode={testMode} navigate={navigate} tab={tab} open={onOpenPlayer}
+  return <Home invite={{start:openClinic,list:clinics,test:testMode}} key={String(testMode)} lang={siteLang} testMode={testMode} navigate={navigate} tab={tab} open={onOpenPlayer}
     remote={published.map(i=>{
       const fixed=embedded(i,siteLang);
       return {id:i.id,parallel:!!embedded(i,'ar')&&!!embedded(i,'en'),title:fixed?.title||i.title,intro:fixed?.intro||i.communityNeedAddressed,lang:fixed?siteLang:i.lang};

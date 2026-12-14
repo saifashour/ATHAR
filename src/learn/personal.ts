@@ -2,6 +2,7 @@ import type { Lang } from '../types';
 import type { Plan, Progress, Question, Unit } from './model';
 
 export type InterviewRequest = {
+  mode?: 'learning';
   id: string;
   lang: Lang;
   testMode: boolean;

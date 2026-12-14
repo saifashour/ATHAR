@@ -1,58 +1,54 @@
 import { buildId } from '../services/endpoint';
 import { useState } from 'react';
 import {
-  AudioLines,
   ArrowLeft,
   ArrowRight,
-  Clock3,
-  NotebookPen,
   Info,
-  MessagesSquare,
-  ScanText,
+  BookOpen,
+  Route,
+  GraduationCap,
+  ChartNoAxesCombined,
 } from 'lucide-react';
 import type { Lang } from '../types';
 import { Dialog } from '../learn/Access';
-import { demo, type Listing } from './core';
+import type { Listing } from './core';
 import { useStatus } from './client';
-import { read } from '../learn/model';
-export type Invitation = { start: (id: string) => void; share: () => void; list: Listing[]; test: boolean };
-export function Welcome({ lang, invite }: { lang: Lang; invite: Invitation }) {
+export type Invitation = { start: (id: string) => void; list: Listing[]; test: boolean };
+export function Welcome({ lang, pick, resume }: { lang: Lang; pick: () => void; resume?: () => void }) {
   const ar = lang === 'ar',
     t = (a: string, b: string) => (ar ? a : b);
   const [about, show] = useState(false);
   const state = useStatus();
   const Arrow = ar ? ArrowLeft : ArrowRight;
-  const first = invite.list.find((x) => x.lang === lang) || invite.list[0];
-  const saved = read<string>('athar:recentClinic:' + invite.test, '');
-  const resume = saved && (saved === demo || invite.list.some((l) => l.id === saved));
   return (
     <>
       <section className="clinic-hero">
         <div className="clinic-lead">
           <div className="clinic-tag">
-            <AudioLines />
-            {t('مقابلة تفاعلية', 'Interactive interview')} <i /> <Clock3 />
-            {t('٥–٨ دقائق', '5–8 minutes')}
+            <BookOpen />
+            {t('مبادرات إلكترونية', 'Online initiatives')} <i /> <Route />
+            {t('تعلّم تكيّفي', 'Adaptive learning')}
           </div>
           <h1>
-            {t('شو بدك تقدر تعمل', 'What would you like to do')}{' '}
-            <em>{t('بعد جلستك؟', 'after your session?')}</em>
+            {t('من خبرة حقيقية', 'Real experience,')} <em>{t('لمهارة بتطبّقها', 'skills you can use')}</em>
           </h1>
           <p>
             {t(
-              'احكِ عن موقف عشته. نحدّد مهارة تحتاجها، نتدرّب عليها، وبعدين تشوف الفرق بين إجابتين من كلامك.',
-              'Tell us about a real situation. Practise one skill that matters to you, then see what changed in your own words.',
+              'اختر مبادرة وجرّب مواقف قصيرة. نختار لك تدريبًا حسب إجاباتك، وبعده بتشوف شو تغيّر لما تطبّق المهارة بموقف جديد.',
+              'Choose an initiative and try a few scenarios. Your answers shape the practice. Apply the skill to a new task to see what changed.',
             )}
           </p>
           <div className="actions">
-            <button className="solid" onClick={() => invite.start(resume ? saved : first?.id || demo)}>
-              {resume ? t('أكمل مقابلتي', 'Resume my interview') : t('ابدأ مقابلتي', 'Start my interview')}{' '}
+            <button className="solid" onClick={pick}>
+              {t('اختر مبادرتك', 'Choose an initiative')}
               <Arrow />
             </button>
-            <button className="plain" onClick={invite.share}>
-              <NotebookPen />
-              {t('شارك خبرتك', 'Share your experience')}
-            </button>
+            {resume && (
+              <button className="plain" onClick={resume}>
+                <BookOpen />
+                {t('أكمل تعلّمي', 'Resume learning')}
+              </button>
+            )}
           </div>
         </div>
         <div aria-hidden="true" className="clinic-art">
@@ -60,17 +56,18 @@ export function Welcome({ lang, invite }: { lang: Lang; invite: Invitation }) {
           <div className="orbit inner" />
           <img src="/learn.webp" alt="" width="1536" height="1024" />
           <span className="audio-ring">
-            {[6, 13, 22, 12, 28, 18, 7, 14, 20, 9, 5].map((h, i) => (
-              <i key={i} style={{ height: h }} />
-            ))}
+            <GraduationCap size={34} />
           </span>
         </div>
       </section>
       <div className="clinic-links line">
         <div className="actions">
-          <ScanText />
+          <ChartNoAxesCombined />
           <span>
-            {first ? first.title : t('جرّب مقابلة التدريب الأولى', 'Try your first internship interview')}
+            {t(
+              'تشخيص قصير · تدريب مخصّص · تطبيق مستقل',
+              'Quick baseline · Personal practice · Independent task',
+            )}
           </span>
         </div>
         <button className="plain" onClick={() => show(true)}>
@@ -78,27 +75,12 @@ export function Welcome({ lang, invite }: { lang: Lang; invite: Invitation }) {
           {t('حول أثر', 'About ATHAR')}
         </button>
       </div>
-      {invite.list.length > 0 && (
-        <section className="clinic-live stack">
-          <h2>{t('مقابلات من خبرة المجتمع', 'Interviews from the community')}</h2>
-          {[
-            ...invite.list,
-            { id: demo, title: t('مقابلة التدريب الأولى · تجريبية', 'First internship · Practice') },
-          ].map((c) => (
-            <button key={c.id} className="choice" onClick={() => invite.start(c.id)}>
-              <MessagesSquare />
-              <span dir="auto">{c.title}</span>
-              <Arrow />
-            </button>
-          ))}
-        </section>
-      )}
       {about && (
         <Dialog title={t('حول أثر', 'About ATHAR')} close={() => show(false)}>
           <p>
             {t(
-              'نقارن إجابتين مستقلتين بأربعة معايير ثابتة. النتيجة تقدير تعليمي قابل للمراجعة.',
-              'We compare two independent answers on four fixed criteria. The result is a reviewable learning estimate.',
+              'نقارن الأداء قبل التدريب وبعده بمواقف مختلفة تقيس نفس المهارات. في المبادرات ذات الإجابات المفتوحة، يراجع الذكاء الاصطناعي الأدلة وفق أربعة معايير. هذا تقدير تعليمي قابل للمراجعة.',
+              'Different tasks check the same skills before and after training. For open responses, AI reviews evidence against four criteria. Results are learning estimates open to review.',
             )}
           </p>
           <b>
@@ -111,8 +93,8 @@ export function Welcome({ lang, invite }: { lang: Lang; invite: Invitation }) {
               ? t('جارٍ التحقّق…', 'Checking…')
               : state.failure
                 ? t(
-                    'تعذّر الوصول إلى خادم المقابلات. التدريب الذاتي متاح.',
-                    'Interview server unavailable. Self-practice is available.',
+                    'تعذّر الوصول إلى خادم التعلّم. التدريب الذاتي متاح.',
+                    'Learning server unavailable. Self-practice is available.',
                   )
                 : state.configured
                   ? t(
@@ -133,7 +115,9 @@ export function Welcome({ lang, invite }: { lang: Lang; invite: Invitation }) {
             </small>
           )}
           {state?.storage === 'postgres' && (
-            <small>{t('التخزين المضبوط للمقابلات · PostgreSQL', 'Interview storage configured · PostgreSQL')}</small>
+            <small>
+              {t('التخزين المضبوط للنتائج · PostgreSQL', 'Results storage configured · PostgreSQL')}
+            </small>
           )}
           {state?.storage === 'practice' && (
             <small>

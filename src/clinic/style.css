@@ -1,13 +1,3 @@
-:root {
-  --pine: #093e36;
-  --bronze: #f6bf7a;
-  --paper: #f8f8f3;
-  --ink: #143c34;
-  --muted: #445f59;
-  --brand: #056654;
-  --tint: #e4f2ea;
-  --line: #d6e1d9;
-}
 .clinic-hero,
 .clinic-frame {
   display: grid;
@@ -126,13 +116,10 @@
   transform: rotate(-7deg);
   box-shadow: 0 9px 22px #0d392935;
 }
-.audio-ring i {
-  background: #22745a;
-  width: 3px;
-  border-radius: 4px;
-}
-.audio-ring i:nth-child(3n) {
-  background: #c87627;
+.audio-ring svg {
+  color: var(--brand);
+  width: 2rem;
+  height: 2rem;
 }
 .clinic-links {
   padding: 0.65rem 1.5rem;

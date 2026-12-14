@@ -17,12 +17,12 @@ export async function clinic<T>(
   if (!r.ok) throw Error(String(r.status));
   return r.json();
 }
-export function useCatalog(test: boolean, token?: string | null, change = 0) {
+export function useCatalog(test: boolean, token?: string | null, change = 0, learning = false) {
   const [list, set] = useState<Listing[]>([]);
   useEffect(() => {
     let live = true;
     set([]);
-    clinic<Listing[]>('catalog', { test }, token)
+    clinic<Listing[]>(learning ? 'learn/catalog' : 'catalog', { test }, token)
       .then((v) => {
         if (live) set(v);
       })
@@ -30,7 +30,7 @@ export function useCatalog(test: boolean, token?: string | null, change = 0) {
     return () => {
       live = false;
     };
-  }, [test, token, change]);
+  }, [test, token, change, learning]);
   return list;
 }
 export function useStatus() {
@@ -42,6 +42,10 @@ export function useStatus() {
     failure?: string;
   }>();
   useEffect(() => {
+    if (import.meta.env?.MODE === 'practice') {
+      set({ configured: false, revision: '—', storage: 'practice' });
+      return;
+    }
     fetch(apiPath('/api/clinic/status'), { cache: 'no-store', signal: AbortSignal.timeout(15000) })
       .then((r) => {
         if (!r.ok) throw Error('HTTP ' + r.status);
@@ -67,4 +71,4 @@ export function download(text: string, name = 'ATHAR-plan.txt') {
   setTimeout(() => URL.revokeObjectURL(href), 2000);
 }
 export const linkTo = (id: string) =>
-  location.origin + location.pathname + '?clinic=' + encodeURIComponent(id);
+  location.origin + location.pathname + '?lesson=' + encodeURIComponent(id);

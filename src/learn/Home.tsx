@@ -1,13 +1,12 @@
+import { lessonKey } from './model';
 import { Welcome, type Invitation } from '../clinic/Welcome';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Bookmark,
   Globe2,
-  ChartNoAxesCombined,
   Users,
   LibraryBig,
-  Sparkles,
   Clock3,
   Search,
   Compass,
@@ -30,6 +29,7 @@ export type Card = {
   title: string;
   intro: string;
   local?: boolean;
+  lesson?: boolean;
   parallel?: boolean;
   lang: Lang;
 };
@@ -39,7 +39,6 @@ export function Header({
   navigate,
   toggle,
   team,
-  impact,
   view,
 }: {
   lang: Lang;
@@ -47,7 +46,6 @@ export function Header({
   navigate: (v: Tab) => void;
   toggle: () => void;
   team?: () => void;
-  impact?: () => void;
   view?: string;
 }) {
   const ar = lang === 'ar',
@@ -84,12 +82,6 @@ export function Header({
               {label}
             </button>
           ))}
-          {impact && (
-            <button onClick={impact} aria-current={view === 'observatory' ? 'page' : undefined}>
-              <ChartNoAxesCombined />
-              {t('مرصد الأثر', 'Impact')}
-            </button>
-          )}
         </nav>
         <div className="tools">
           <Access lang={lang} />
@@ -99,12 +91,13 @@ export function Header({
           </button>
           {team && (
             <button
-              className="icon"
+              className="locale team-entry"
               title={t('بوابة الفريق', 'Team portal')}
               aria-label={t('بوابة الفريق', 'Team portal')}
               onClick={team}
             >
               <Users />
+              <span>{t('بوابة الفريق', 'Team portal')}</span>
             </button>
           )}
         </div>
@@ -116,7 +109,7 @@ export function Home({
   lang,
   tab,
   navigate,
-  open,
+  open: openBase,
   invite,
   remote = [],
   testMode = false,
@@ -135,7 +128,23 @@ export function Home({
     () => catalog(lang).map((p, i) => ({ id: ids[i], title: p.title, intro: p.intro, lang, local: true })),
     [lang],
   );
-  const all: Card[] = [...remote, ...tracks];
+  const lessons: Card[] = (invite?.list ?? [])
+    .filter((l) => l.learning)
+    .map((l) => ({
+      id: l.id,
+      lang: l.lang,
+      title: l.title,
+      lesson: true,
+      intro: t(
+        'جرّب موقفًا، وتدرّب على نقطة محدّدة، ثم طبّقها في موقف جديد.',
+        'Try a task, practise a skill, then apply it in a new situation.',
+      ),
+    }));
+  const all: Card[] = [...lessons, ...remote, ...tracks];
+  function open(id: string) {
+    if (invite && lessons.some((l) => l.id === id)) invite.start(id);
+    else openBase(id);
+  }
   const [query, search] = useState(''),
     [modal, show] = useState<'match' | 'reset' | null>(null);
   const key = 'athar:bookmarks:' + testMode;
@@ -145,62 +154,36 @@ export function Home({
     store(key, next);
     set(next);
   }
-  const progress = (c: Card) =>
-    read<Progress | null>(journeyKey(c.id, c.parallel ? 'both' : lang, testMode, !!c.local), null);
+  const progress = (c: Card) => {
+    if (c.lesson) {
+      const data = read<{ screen?: { stage: string } } | null>(lessonKey(testMode, c.id), null);
+      return data?.screen ? { phase: data.screen.stage } : null;
+    }
+    return read<Progress | null>(journeyKey(c.id, c.parallel ? 'both' : lang, testMode, !!c.local), null);
+  };
   const matches = all.filter(
     (c) =>
       (tab === 'saved' ? saved.includes(c.id) : tab === 'learning' ? !!progress(c) : true) &&
       normalize(c.title + ' ' + c.intro).includes(normalize(query.trim())),
   );
-  const clinicResume =
-    invite && tab === 'learning' ? read<string>('athar:recentClinic:' + invite.test, '') : '';
   const discover = tab === 'discover';
   useEffect(() => {
     search('');
   }, [tab]);
   const title = discover
-    ? t('استكشف المبادرات', 'Explore initiatives')
+    ? t('المبادرات الإلكترونية', 'Online initiatives')
     : tab === 'saved'
       ? t('المبادرات المحفوظة', 'Saved initiatives')
       : t('تعلّمي', 'My learning');
   const resume = all.find((c) => progress(c) && progress(c)?.phase !== 'result');
   return (
     <div className="ath bound home">
-      {discover && invite && <Welcome lang={lang} invite={invite} />}
-      {discover && !invite && (
-        <section className="hero">
-          <div className="lead">
-            <div className="kicker">
-              <Sparkles />
-              {t('تعلّم تكيّفي', 'Adaptive learning')}
-            </div>
-            <h1>
-              {t('تجربة تعلّم ', 'Learning ')}
-              <em>{t('تشبهك', 'that fits you')}</em>
-            </h1>
-            <p>
-              {t(
-                'اكتشف مهاراتك، وتدرّب على مواقف واقعية في مسار يتغيّر مع كل إجابة.',
-                'Discover your strengths and practise real situations on a path that adapts to your answers.',
-              )}
-            </p>
-            <div className="actions">
-              <button className="solid" onClick={() => show('match')}>
-                <Route />
-                {t('خصّص مساري', 'Find my path')}
-              </button>
-              {resume && (
-                <button className="plain" onClick={() => open(resume.id)}>
-                  <Play />
-                  {t('أكمل تعلّمي', 'Resume')}
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="heroArt">
-            <img src="/learn.webp" alt="" width={1536} height={1024} />
-          </div>
-        </section>
+      {discover && (
+        <Welcome
+          lang={lang}
+          pick={() => show('match')}
+          resume={resume ? () => open(resume.id) : undefined}
+        />
       )}
       <section aria-labelledby="catalog">
         <div className="line catalog-head">
@@ -227,16 +210,10 @@ export function Home({
         <span className="sr-only" role="status">
           {matches.length} {t('مبادرات', 'initiatives')}
         </span>
-        {clinicResume && invite && (
-          <button className="choice mb-5" onClick={() => invite.start(clinicResume)}>
-            <Play />
-            {t('افتح آخر مقابلة', 'Open last interview')}
-          </button>
-        )}
         <div className="shelf">
           {matches.map((c) => {
             const p = progress(c),
-              idx = c.local ? ids.indexOf(c.id) : all.indexOf(c) % 3;
+              idx = c.local ? ids.indexOf(c.id) : 3;
             const marked = saved.includes(c.id);
             return (
               <article className={'ticket color' + idx} key={c.id}>
@@ -274,9 +251,15 @@ export function Home({
                   <h3 lang={c.lang} dir="auto">
                     <button onClick={() => open(c.id)}>{c.title}</button>
                   </h3>
-                  <p dir="auto" lang={c.lang}>
+                  <p dir="auto" lang={c.lesson ? lang : c.lang}>
                     {c.intro}
                   </p>
+                  {!p && (
+                    <strong className="resume">
+                      <Play />
+                      {t('ابدأ التعلّم', 'Start learning')}
+                    </strong>
+                  )}
                   {p && (
                     <strong className="resume">
                       {p.phase === 'result' ? (
@@ -297,7 +280,7 @@ export function Home({
             );
           })}
         </div>
-        {!matches.length && !clinicResume && (
+        {!matches.length && (
           <div className="empty stack">
             <LibraryBig />
             <h3>
@@ -308,7 +291,7 @@ export function Home({
                   : t('ابدأ مبادرة لتظهر هنا', 'Start an initiative to see it here')}
             </h3>
             <button className="solid" onClick={() => (query ? search('') : navigate('discover'))}>
-              {query ? t('مسح البحث', 'Clear search') : t('استكشف المبادرات', 'Explore initiatives')}
+              {query ? t('مسح البحث', 'Clear search') : t('المبادرات الإلكترونية', 'Online initiatives')}
             </button>
           </div>
         )}

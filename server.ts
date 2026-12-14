@@ -129,7 +129,7 @@ app.post('/api/auth/setup', (req, res) => {
 });
 
 app.use('/api/clinic',(req,res,next)=>{
-  const generation=['/draft','/brief','/step'].includes(req.path);
+  const generation=['/draft','/brief','/step','/learn/step'].includes(req.path);
   if (generation ? checkPublicRateLimit(req,res,'clinic-model',60) :
     checkPublicRateLimit(req,res,'clinic-data',300)) next();
 },clinicRouter());
@@ -336,7 +336,12 @@ export async function adaptiveHandler(req: express.Request, res: express.Respons
   if (!checkPublicRateLimit(req, res)) return;
   try {
     const { id, lang } = req.body || {};
-    if (individual) checkRequest(req.body);
+    if (individual) {
+      checkRequest(req.body);
+      if (req.body.mode !== 'learning' || req.body.followUp !== undefined) {
+        res.status(403).json({error:'Use the learning path.'});return;
+      }
+    }
     const testMode = req.body?.testMode === true;
     const volunteer = verifySessionToken(extractBearerToken(req));
     if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || (lang !== 'ar' && lang !== 'en')) {

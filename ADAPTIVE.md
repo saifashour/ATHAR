@@ -14,18 +14,25 @@ over HTTPS. The full application remains in `dist`.
 The static entry includes three authored bilingual exercises with no Firestore,
 team portal, Gemini or field reporting. Practice results stay in the current tab.
 
-## Evidence-based interviews
+## Learners and team members
 
-Open the full home page and use **Start my interview**. The sample is also reachable at
-`/?clinic=first-internship`. The learner may practise offline without a grade. Verify
-the full build under **About ATHAR** and check `/api/clinic/status`. A configured key
-only indicates configuration. Run an interview to verify the provider actually responds.
+Explore is the default. The public catalogue contains published initiatives and
+practice activities. A reviewed open-response activity has a **?lesson=** link.
+Earlier **?clinic=** links no longer start interviews. Publishing a lesson requires
+a separate approval. Linking an existing initiative keeps its original route.
+
+**Team portal** requires the server access code. Only the team can capture
+interviews, simulate follow-up questions, author activities and open detailed
+reports. A simulation is excluded from measurement. A 48-hour participant link
+only grants access to that participant's follow-up, objection and withdrawal.
+Verify the deployed release under **About ATHAR** and /api/clinic/status.
+Use a synthetic practice goal to verify an actual model response.
 
 ### Launch and persistence
 
 Use Node 24 and run `npm ci`, `npm run build`, then `NODE_ENV=production npm start`.
 Set GEMINI_API_KEY and TEAM_ACCESS_CODE only on the server. Production disables the
-old anonymous passcode setup. Optionally set GEMINI_CLINIC_MODEL, ATHAR_REVISION
+initial passcode setup. Optionally set GEMINI_CLINIC_MODEL, ATHAR_REVISION
 or ATHAR_TIMINGS=1. Check-in links and browser speech require HTTPS outside localhost.
 
 The new interview module uses a private server SQLite file at
@@ -35,9 +42,17 @@ process for this release. Live interviews are held in RAM for up to 45 minutes.
 Restarting the process ends them. Ephemeral containers can lose their database,
 including approved editions and 48-hour receipts. Do not rely on them for field work
 without persistent storage. Keep database files and backups outside Git and dist.
-The separate legacy Firestore app and its rules are unchanged. Its public read and
-client write policy is unsuitable for personal details. Do not use it for confidential
-information. The new clinic does not write answers, scores or receipts to Firestore.
+Public clients request only published initiatives and the specific records
+needed by a follow-up or referral link. The team encrypts newly saved interview
+records on the server with AES-256-GCM before writing them to Firestore.
+Configure a stable random ATHAR_SOURCE_KEY in the server environment before
+collecting interviews. Without it the server uses a sufficiently long SESSION_SECRET
+or falls back to GEMINI_API_KEY. Changing the effective key makes old ciphertext
+unreadable. Plan a controlled re-encryption before rotation and retain keys privately.
+Prior plaintext records and direct Firestore rules are unchanged. Restrict access
+and migrate old records separately before collecting sensitive data. Review
+all public fields with the contributor before publication. Open-response
+assessments use the separate server database.
 
 ### Render web service
 
@@ -58,21 +73,19 @@ redeploying or switching storage. Changing the URL does not migrate data.
 
 ### Two-minute walkthrough
 
-1. From the home page choose **Start my interview**. Give a goal, select a time budget,
-   review consent and start. Describe a real situation without names. Check that the
-   follow-up, when needed, responds to the answer. Compare a vague team contribution
-   with a detailed action lacking evidence in two separate practice sessions.
-2. Open the rationale, attempt the personal task and review coaching. A retry can use a
-   different approach. Then take a separate matched challenge. Open the evidence per
-   criterion, edit the practice draft, download the plan and clear the tab between users.
-3. **Share your experience** opens the team portal. Enter a redacted incident or adapt
-   an existing published initiative. Generate the edition, check every anchor, exception
-   and both pressure prompts with the contributor. Correct the draft before approval.
-   The check is the team's attestation. A new version gets a new link. The last linked
-   edition opens from the corresponding older initiative. Share only the public
-   initiative link, never a participant return link. A team preview is excluded from
-   live reporting. Use a separate learner tab to verify the actual participant flow.
-4. **Impact Observatory** in the team portal shows only consented interview sessions.
+1. Enter **Team portal**, then **Interviews**. Use **Field interview** for
+   audio or text. **Interview simulation** lets the team test a vague answer
+   and a specific answer and compare follow-up questions.
+2. Use **Design a lesson**. Select approved rules, an existing initiative or
+   enter a redacted incident. Generate the lesson. Review the rules, exceptions,
+   anchors and two matched tasks with the contributor and correct them before
+   confirming permission to publish. Pressure prompts stay in team simulations.
+3. Open the lesson through **Preview learning**. Try a baseline response,
+   practise the targeted skill and complete an independent second task. Review
+   the evidence and score change. A real learner can save results by consent.
+   Only share the lesson link. The participant's return link is private.
+4. In **Impact**, the default report groups consented online lesson sessions.
+   Older interviews can be selected individually.
    A field participant can opt into anonymous score storage for 90 days, then receive
    a private link. Use the link after 48 hours for one self-report. Shared excerpts
    and objections are opt-in, may include identifying details, and are visible to
@@ -151,24 +164,19 @@ Test bilingual rendering, keyboard-only navigation, screen reader announcements
 and device speech support on the actual event equipment. The test suite uses
 simulated model responses, not a live Gemini key.
 
-## Earlier optional interviews within choice-based activities
+## Optional AI personalisation for choice-based activities
 
-The full app uses the server-side GEMINI_API_KEY. GEMINI_PERSONAL_MODEL is
-optional. The separate static practice build has no interview endpoint. Use
-the Express app to try this flow, including on the three example initiatives.
-
-After the diagnostic, select **Start interview**. The learner can describe a
-situation by typing or dictation. The first Gemini request asks one follow-up
-with three editable suggestions. The second generates a coherent personal
-initiative from the response, the selected goals, the time budget and measured
-gaps. Step-by-step mode asks for simpler language. The learner may use the
-standard activities instead at any point during the interview.
+After the diagnostic, choose **Tailor practice**. Review the skill summary.
+Typing or dictating a goal is optional. **Personalise my practice** sends the
+diagnostic, preferences and goal to Gemini for generation in a single step.
+The standard path uses the same priorities without sending the goal to Gemini.
+Use the full app for AI personalisation. GEMINI_PERSONAL_MODEL is optional.
 
 For field initiatives, the server re-reads the initiative by ID, checks publication
 or team access, and derives the route from the source assessment. It includes
 the related component excerpt and criteria in the prompt, without the original
 expert transcript. Existing validated blueprints may be reused across learners.
-Personal questions and activities bypass shared caches. A stale version or
+Personalised activities bypass shared caches. A stale version or
 malformed output cannot replace the reference criteria or scoring keys. One
 repair is allowed per invalid response. Generated content is labelled as such.
 It is not human-reviewed and can be wrong.
@@ -177,11 +185,11 @@ The learner sees an explanation, example, practice task, scenario with feedback,
 a 48-hour action for each skill, and a fill-in template for a concrete deliverable.
 A missed decision moves to a different source challenge after coaching. The
 separate transfer assessment uses the original question set to preserve scoring.
-The generated text stays in the interview language when changing the UI language.
+The generated text stays in the original diagnostic language when changing the UI language.
 
-The interview explains the data transfer before either submission. Common email,
+The screen explains the data transfer before submission. Common email,
 URL and phone patterns are masked, but this is not comprehensive anonymisation.
-Do not provide personal data. Free-text interview answers stay in component
+Do not provide personal data. Free-text goals stay in component
 memory and are sent to the AI service through the server. The generated program
 can reflect those answers and stays in session storage with the learner's draft.
 End the session between participants. Analytics use canonical skill titles
@@ -189,7 +197,7 @@ and scores, never raw interview text or personalized examples.
 
 For a smoke test use the same source, pace and diagnostic choices twice.
 Try a student with a design portfolio, then someone changing into sales.
-Compare the follow-up, concrete examples, tasks and action plan. Confirm a
+Compare the concrete examples, tasks and action plan. Confirm a
 different decision follows an incorrect answer. Verify the transfer questions
 remain stable. Test service unavailability by running locally without a key,
 then choose the base activities to complete the exercise without AI.

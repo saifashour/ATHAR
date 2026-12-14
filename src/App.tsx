@@ -1,19 +1,10 @@
-import {ClinicStudio} from './clinic/Studio';
-import {Header,type Tab} from './learn/Home';
-import {read,store} from './learn/model';
-import { useCallback, useEffect, useState } from 'react';
+import { Header, type Tab } from './learn/Home';
+import { read, store } from './learn/model';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { FieldInterviewStudio } from './components/FieldInterviewStudio.tsx';
 import { HeaderAndFlowBar } from './components/HeaderAndFlowBar.tsx';
-import { ImpactObservatory } from './components/ImpactObservatory.tsx';
-import { InitiativeLab } from './components/InitiativeLab.tsx';
 import { LearnHub } from './components/LearnHub.tsx';
-import {
-  DiagnosticsModal,
-  PassImpactModal,
-  TeamPortalModal,
-  WipeModal,
-} from './components/Modals.tsx';
+import { DiagnosticsModal, PassImpactModal, TeamPortalModal, WipeModal } from './components/Modals.tsx';
 import { i18n } from './i18n.ts';
 import { atharApi } from './services/api.ts';
 import {
@@ -39,9 +30,22 @@ import type {
 } from './types.ts';
 import { parseDeepLink } from './utils/atharLogic.ts';
 
+const TeamInterviews = lazy(() =>
+  import('./clinic/TeamInterviews').then((m) => ({ default: m.TeamInterviews })),
+);
+const FieldInterviewStudio = lazy(() =>
+  import('./components/FieldInterviewStudio').then((m) => ({ default: m.FieldInterviewStudio })),
+);
+const InitiativeLab = lazy(() =>
+  import('./components/InitiativeLab').then((m) => ({ default: m.InitiativeLab })),
+);
+const ImpactObservatory = lazy(() =>
+  import('./components/ImpactObservatory').then((m) => ({ default: m.ImpactObservatory })),
+);
+
 function AtharWorkspace() {
-  const [lang, setLang] = useState<Lang>(()=>read('athar:lang','ar'));
-  const [tab,setTab]=useState<Tab>('discover');
+  const [lang, setLang] = useState<Lang>(() => read('athar:lang', 'ar'));
+  const [tab, setTab] = useState<Tab>('discover');
   const [view, setView] = useState<ViewId>('learn');
 
   // Volunteer auth state kept strictly in React memory (never localStorage)
@@ -59,17 +63,30 @@ function AtharWorkspace() {
   // Lab & Player coordination
   const [autoResearchExpId, setAutoResearchExpId] = useState<string | null>(null);
   const [activeInitiativeId, setActiveInitiativeId] = useState<string | null>(null);
-  const [clinicId,setClinicId]=useState(()=>new URLSearchParams(location.search).get('clinic')||'');
-  const [returnKey,setReturnKey]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('return')||'');
-  const openClinic=(id:string)=>{
-    window.history.pushState(null,'',location.pathname+'?clinic='+encodeURIComponent(id));
-    setClinicId(id);setReturnKey('');setView('learn');window.scrollTo(0,0)
+  const [clinicId, setClinicId] = useState(() => new URLSearchParams(location.search).get('lesson') || '');
+  const [returnKey, setReturnKey] = useState(
+    () => new URLSearchParams(location.hash.slice(1)).get('return') || '',
+  );
+  const openClinic = (id: string) => {
+    window.history.pushState(null, '', location.pathname + '?lesson=' + encodeURIComponent(id));
+    setClinicId(id);
+    setReturnKey('');
+    setView('learn');
+    window.scrollTo(0, 0);
   };
-  useEffect(()=>{
-    const sync=()=>{setClinicId(new URLSearchParams(location.search).get('clinic')||'');setReturnKey(new URLSearchParams(location.hash.slice(1)).get('return')||'')};
-    window.addEventListener('popstate',sync);
-    return()=>window.removeEventListener('popstate',sync)
-  },[]);
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.has('clinic')) {
+      url.searchParams.delete('clinic');
+      history.replaceState(null, '', url);
+    }
+    const sync = () => {
+      setClinicId(new URLSearchParams(location.search).get('lesson') || '');
+      setReturnKey(new URLSearchParams(location.hash.slice(1)).get('return') || '');
+    };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
   const [activeRefChainId, setActiveRefChainId] = useState<string | null>(null);
 
   // Modals
@@ -78,7 +95,7 @@ function AtharWorkspace() {
   const [diagRunning, setDiagRunning] = useState(false);
   const [diagResults, setDiagResults] = useState<DiagnosticCheckItem[]>([]);
   const [passModalOpen, setPassModalOpen] = useState(false);
-  const [passEdition, setPassEdition] = useState<{lang: Lang; initiative: Initiative} | null>(null);
+  const [passEdition, setPassEdition] = useState<{ lang: Lang; initiative: Initiative } | null>(null);
   const [wipeModalOpen, setWipeModalOpen] = useState(false);
   const [wiping, setWiping] = useState(false);
 
@@ -89,20 +106,17 @@ function AtharWorkspace() {
   const canAccessExecutor = isExecutor && !previewAsLearner;
   const t = i18n[lang];
 
-  const showToast = useCallback(
-    (message: string, type: ToastItem['type'] = 'info') => {
-      const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev, { id, message, type }]);
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 3600);
-    },
-    []
-  );
+  const showToast = useCallback((message: string, type: ToastItem['type'] = 'info') => {
+    const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3600);
+  }, []);
 
   // Sync HTML lang & RTL/LTR direction
   useEffect(() => {
-    store('athar:lang',lang);
+    store('athar:lang', lang);
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
@@ -125,38 +139,46 @@ function AtharWorkspace() {
     setInitiatives([]);
     setSessions([]);
     setImpactChains([]);
-    setActiveInitiativeId(null);
 
-    const unsubscribe = subscribeAtharCollections(testMode, {
-      onExperiences: setExperiences,
-      onInitiatives: setInitiatives,
-      onSessions: setSessions,
-      onImpactChains: setImpactChains,
-      onError: (err) => {
-        console.error('[ATHAR Firestore subscription]', err);
+    const unsubscribe = subscribeAtharCollections(
+      testMode,
+      {
+        onExperiences: setExperiences,
+        onInitiatives: setInitiatives,
+        onSessions: setSessions,
+        onImpactChains: setImpactChains,
+        onError: (err) => {
+          if (authToken && err.message === 'Unable to open a private source') {
+            showToast(
+              document.documentElement.lang === 'ar'
+                ? 'تعذّر فتح مصدر خاص. تحقّق من مفتاح التشفير على الخادم.'
+                : 'Unable to open a private source. Check the server encryption key.',
+              'warning',
+            );
+          }
+          console.error('[ATHAR Firestore subscription]', err);
+        },
       },
-    });
+      authToken,
+    );
 
     return unsubscribe;
-  }, [testMode]);
+  }, [testMode, authToken, showToast]);
 
   // Handle deep-link routing (?initiative=ID&ref=NODE_ID)
   useEffect(() => {
     const syncDeepLink = () => {
-      const { initiativeId, refChainId } = parseDeepLink(
-        window.location.search,
-        window.location.hash
-      );
+      const { initiativeId, refChainId } = parseDeepLink(window.location.search, window.location.hash);
       if (refChainId && initiativeId) {
         const chain = impactChains.find((c) => c.id === refChainId && c.initiativeId === initiativeId);
-        setActiveRefChainId(chain?.id??null);
+        setActiveRefChainId(chain?.id ?? null);
         if (chain && !chain.opened) {
           void markImpactChainOpened(chain.id, testMode).catch(() => {});
         }
       }
       if (
         initiativeId &&
-        initiatives.some((i) => i.id === initiativeId && i.status==='published') &&
+        initiatives.some((i) => i.id === initiativeId && i.status === 'published') &&
         activeInitiativeId !== initiativeId
       ) {
         setActiveInitiativeId(initiativeId);
@@ -175,15 +197,20 @@ function AtharWorkspace() {
 
   const handleOpenTeamModal = async () => {
     if (isExecutor && previewAsLearner) {
-      setPreviewAsLearner(false);
+      handleTogglePreviewAsLearner();
       return;
     }
     try {
       const status = await atharApi.getAuthStatus(authToken);
       setAuthConfigured(status.configured);
-      if(!status.configured&&status.setupDisabled){
-        showToast(lang==='ar'?'بوابة الفريق تحتاج ضبط TEAM_ACCESS_CODE على الخادم.':'Set TEAM_ACCESS_CODE on the server to enable the team portal.', 'warning')
-        return
+      if (!status.configured && status.setupDisabled) {
+        showToast(
+          lang === 'ar'
+            ? 'بوابة الفريق تحتاج ضبط TEAM_ACCESS_CODE على الخادم.'
+            : 'Set TEAM_ACCESS_CODE on the server to enable the team portal.',
+          'warning',
+        );
+        return;
       }
     } catch {
       // keep current state
@@ -192,31 +219,31 @@ function AtharWorkspace() {
   };
 
   const handleSwitchView = (target: ViewId) => {
-    if ((target === 'interview' || target === 'lab') && !canAccessExecutor) {
+    if (target !== 'learn' && !canAccessExecutor) {
       void handleOpenTeamModal();
       return;
     }
     setView(target);
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
   };
 
   const handleAuthenticated = (token: string) => {
+    handleClosePlayer();
     setAuthToken(token);
     setAuthConfigured(true);
     setPreviewAsLearner(false);
     setTeamModalOpen(false);
     setView('interview');
-    showToast(
-      lang === 'ar'
-        ? 'مرحباً بك في بوابة منفّذي المبادرة!'
-        : 'Welcome to the Initiative Executor Portal!',
-      'success'
-    );
+    showToast(lang === 'ar' ? 'أهلًا بك في بوابة الفريق' : 'Welcome to the team portal', 'success');
   };
 
   const handleLockPortal = async () => {
     const prevToken = authToken;
-    setClinicId('');setReturnKey('');
+    handleClosePlayer();
+    setAutoResearchExpId(null);
+    setTab('discover');
+    setPassEdition(null);
+    setDiagResults([]);
     setTestMode(false);
     setAuthToken(null);
     setPreviewAsLearner(false);
@@ -226,26 +253,23 @@ function AtharWorkspace() {
       await atharApi.logoutTeam(prevToken).catch(() => {});
     }
     showToast(
-      lang === 'ar'
-        ? 'تم تسجيل الخروج والعودة لوضع المتعلم.'
-        : 'Portal locked. Returned to Learner view.',
-      'info'
+      lang === 'ar' ? 'تم تسجيل الخروج والعودة لوضع المتعلم.' : 'Portal locked. Returned to Learner view.',
+      'info',
     );
   };
 
   const handleTogglePreviewAsLearner = () => {
     if (!isExecutor) return;
-    setPreviewAsLearner((prev) => {
-      const next = !prev;
-      if (next && (view === 'interview' || view === 'lab')) {
-        setView('learn');
-      }
-      return next;
-    });
+    handleClosePlayer();
+    setTab('discover');
+    setView(previewAsLearner ? 'interview' : 'learn');
+    setPreviewAsLearner(!previewAsLearner);
   };
 
   const handleToggleTestMode = () => {
     if (!canAccessExecutor) return;
+    setAutoResearchExpId(null);
+    handleClosePlayer();
     setTestMode((prev) => {
       const next = !prev;
       showToast(
@@ -256,7 +280,7 @@ function AtharWorkspace() {
           : lang === 'ar'
             ? 'العودة إلى بيئة الإنتاج'
             : 'Switched to Production Mode',
-        'info'
+        'info',
       );
       return next;
     });
@@ -271,17 +295,13 @@ function AtharWorkspace() {
     const initial: DiagnosticCheckItem[] = [
       {
         id: 'gemini_json',
-        name: isAr
-          ? '1. اتصال Gemini API واستجابة JSON المهيكلة'
-          : '1. Gemini API & Structured JSON',
+        name: isAr ? '1. اتصال Gemini API واستجابة JSON المهيكلة' : '1. Gemini API & Structured JSON',
         status: 'pending',
         detail: isAr ? 'جارٍ الاختبار...' : 'Testing...',
       },
       {
         id: 'google_search',
-        name: isAr
-          ? '2. البحث الموثّق عبر Google Search Grounding'
-          : '2. Google Search Grounding',
+        name: isAr ? '2. البحث الموثّق عبر Google Search Grounding' : '2. Google Search Grounding',
         status: 'pending',
         detail: isAr ? 'جارٍ الاختبار...' : 'Testing...',
       },
@@ -295,9 +315,7 @@ function AtharWorkspace() {
       },
       {
         id: 'microphone',
-        name: isAr
-          ? '4. صلاحيات الميكروفون ودعم MediaRecorder'
-          : '4. Microphone & MediaRecorder Support',
+        name: isAr ? '4. صلاحيات الميكروفون ودعم MediaRecorder' : '4. Microphone & MediaRecorder Support',
         status: 'pending',
         detail: isAr ? 'جارٍ الفحص...' : 'Checking...',
       },
@@ -312,28 +330,19 @@ function AtharWorkspace() {
     ];
     setDiagResults(initial);
 
-    const updateCheck = (
-      id: string,
-      status: DiagnosticCheckItem['status'],
-      detail: string
-    ) => {
-      setDiagResults((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, status, detail } : item))
-      );
+    const updateCheck = (id: string, status: DiagnosticCheckItem['status'], detail: string) => {
+      setDiagResults((prev) => prev.map((item) => (item.id === id ? { ...item, status, detail } : item)));
     };
 
     // Check 5: Deep-link parser verification
     const parsedProbe = parseDeepLink('?initiative=init_probe_1&ref=chain_probe_2', '');
-    if (
-      parsedProbe.initiativeId === 'init_probe_1' &&
-      parsedProbe.refChainId === 'chain_probe_2'
-    ) {
+    if (parsedProbe.initiativeId === 'init_probe_1' && parsedProbe.refChainId === 'chain_probe_2') {
       updateCheck(
         'deep_link',
         'ok',
         isAr
           ? 'تم التحقق من تحليل ?initiative=ID&ref=NODE_ID بنجاح'
-          : 'Verified ?initiative=ID&ref=NODE_ID parsing & routing'
+          : 'Verified ?initiative=ID&ref=NODE_ID parsing & routing',
       );
     } else {
       updateCheck('deep_link', 'fail', 'Deep-link parser mismatch');
@@ -345,9 +354,7 @@ function AtharWorkspace() {
       Boolean(navigator.mediaDevices?.getUserMedia) &&
       typeof MediaRecorder !== 'undefined';
     if (hasMediaRecorder) {
-      let permNote = isAr
-        ? 'MediaRecorder مدعوم وجاهز للتسجيل المباشر'
-        : 'MediaRecorder supported & ready';
+      let permNote = isAr ? 'MediaRecorder مدعوم وجاهز للتسجيل المباشر' : 'MediaRecorder supported & ready';
       if (navigator.permissions?.query) {
         try {
           const perm = await navigator.permissions.query({
@@ -367,7 +374,7 @@ function AtharWorkspace() {
         'warn',
         isAr
           ? 'التسجيل المباشر غير مدعوم؛ يمكن استخدام رفع ملف أو نص'
-          : 'Direct recording unsupported; use audio upload or text'
+          : 'Direct recording unsupported; use audio upload or text',
       );
     }
 
@@ -378,16 +385,8 @@ function AtharWorkspace() {
     // Checks 1 & 2: Gemini API JSON + Google Search Grounding
     try {
       const aiDiag = await atharApi.runGeminiDiagnostics(authToken);
-      updateCheck(
-        'gemini_json',
-        aiDiag.jsonCheck.ok ? 'ok' : 'fail',
-        aiDiag.jsonCheck.detail
-      );
-      updateCheck(
-        'google_search',
-        aiDiag.searchCheck.ok ? 'ok' : 'fail',
-        aiDiag.searchCheck.detail
-      );
+      updateCheck('gemini_json', aiDiag.jsonCheck.ok ? 'ok' : 'fail', aiDiag.jsonCheck.detail);
+      updateCheck('google_search', aiDiag.searchCheck.ok ? 'ok' : 'fail', aiDiag.searchCheck.detail);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Diagnostics failed';
       updateCheck('gemini_json', 'fail', msg);
@@ -405,10 +404,8 @@ function AtharWorkspace() {
       setActiveInitiativeId(null);
       setWipeModalOpen(false);
       showToast(
-        lang === 'ar'
-          ? 'تم مسح جميع بيانات الاختبار بنجاح'
-          : 'All isolated test data cleared',
-        'success'
+        lang === 'ar' ? 'تم مسح جميع بيانات الاختبار بنجاح' : 'All isolated test data cleared',
+        'success',
       );
     } catch (err) {
       showToast(
@@ -417,7 +414,7 @@ function AtharWorkspace() {
           : lang === 'ar'
             ? 'تعذّر مسح بيانات الاختبار.'
             : 'Failed to clear test data.',
-        'error'
+        'error',
       );
     } finally {
       setWiping(false);
@@ -445,12 +442,13 @@ function AtharWorkspace() {
   };
 
   const handleApproveExperience = async (exp: Experience) => {
-    const saved = await saveExperience(exp, testMode);
+    if (!authToken || !canAccessExecutor) throw Error('Team access required');
+    const saved = await saveExperience(exp, testMode, authToken);
     showToast(
       lang === 'ar'
         ? 'تم اعتماد الخبرة وحفظها! انتقلنا إلى معمل المبادرات.'
         : 'Experience approved & saved! Opening Initiative Lab.',
-      'success'
+      'success',
     );
     setAutoResearchExpId(saved.id);
     setView('lab');
@@ -464,31 +462,34 @@ function AtharWorkspace() {
     await publishInitiative(id, testMode);
     showToast(
       lang === 'ar'
-        ? 'تم اعتماد ونشر المبادرة! ظهرت الآن تلقائياً في «أريد أن أتعلم».'
-        : 'Approved & Published! Now live in "I Want to Learn".',
-      'success'
+        ? 'تم اعتماد ونشر المبادرة! تظهر الآن ضمن المبادرات الإلكترونية.'
+        : 'Approved & Published! Now in Explore.',
+      'success',
     );
   };
 
   const handleOpenPlayer = (id: string) => {
-    setClinicId('');setReturnKey('');
+    setClinicId('');
+    setReturnKey('');
+    if (canAccessExecutor) setPreviewAsLearner(true);
     setActiveInitiativeId(id);
     setView('learn');
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleClosePlayer = () => {
-    setClinicId('');setReturnKey('');
+    setClinicId('');
+    setReturnKey('');
     setActiveInitiativeId(null);
     setActiveRefChainId(null);
-    window.scrollTo(0,0);
-    document.getElementById('main')?.focus({preventScroll:true});
+    window.scrollTo(0, 0);
+    document.getElementById('main')?.focus({ preventScroll: true });
     if (window.location.search || window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname);
     }
   };
 
-  const navigate=(next:Tab)=>{
+  const navigate = (next: Tab) => {
     handleClosePlayer();
     setTab(next);
     setView('learn');
@@ -498,101 +499,152 @@ function AtharWorkspace() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {!isExecutor?<Header lang={lang} tab={tab} view={view} navigate={navigate}
-        team={()=>void handleOpenTeamModal()} impact={()=>handleSwitchView('observatory')}
-        toggle={()=>setLang(lang==='ar'?'en':'ar')}/>:<HeaderAndFlowBar
-        lang={lang}
-        t={t}
-        view={view}
-        isExecutor={isExecutor}
-        previewAsLearner={previewAsLearner}
-        canAccessExecutor={canAccessExecutor}
-        testMode={testMode}
-        pendingCount={pendingCount}
-        onBrandClick={() => handleSwitchView(canAccessExecutor ? 'interview' : 'learn')}
-        onEngineFlowClick={() => {
-          if (canAccessExecutor) handleSwitchView('interview');
-          else void handleOpenTeamModal();
-        }}
-        onSwitchView={handleSwitchView}
-        onToggleTestMode={handleToggleTestMode}
-        onRunDiagnostics={() => void handleRunSystemDiagnostics()}
-        onOpenWipeModal={() => setWipeModalOpen(true)}
-        onTogglePreviewAsLearner={handleTogglePreviewAsLearner}
-        onOpenTeamPortalModal={() => void handleOpenTeamModal()}
-        onLockPortal={() => void handleLockPortal()}
-        onToggleLanguage={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
-      />}
-      <main id="main" tabIndex={-1} className={view==='learn'?'learner flex-1':'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9'}>
-        {view === 'interview' && canAccessExecutor && authToken && (
-          <><ClinicStudio token={authToken} lang={lang} test={testMode} initiatives={initiatives} />
-          <FieldInterviewStudio
-            lang={lang}
-            t={t}
-            authToken={authToken}
-            onApproveExperience={handleApproveExperience}
-            onToast={showToast}
-          /></>
-        )}
+      {!canAccessExecutor ? (
+        <Header
+          lang={lang}
+          tab={tab}
+          view={view}
+          navigate={navigate}
+          team={isExecutor ? undefined : () => void handleOpenTeamModal()}
+          toggle={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+        />
+      ) : (
+        <HeaderAndFlowBar
+          lang={lang}
+          view={view}
+          testMode={testMode}
+          pendingCount={pendingCount}
+          onBrandClick={() => handleSwitchView(canAccessExecutor ? 'interview' : 'learn')}
+          onSwitchView={handleSwitchView}
+          onToggleTestMode={handleToggleTestMode}
+          onRunDiagnostics={() => void handleRunSystemDiagnostics()}
+          onOpenWipeModal={() => setWipeModalOpen(true)}
+          onTogglePreviewAsLearner={handleTogglePreviewAsLearner}
+          onLockPortal={() => void handleLockPortal()}
+          onToggleLanguage={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
+        />
+      )}
+      {previewAsLearner && isExecutor && (
+        <div className="ath preview-strip">
+          <span>
+            {lang === 'ar' ? 'معاينة المتعلّم' : 'Learner preview'}
+            {testMode && (lang === 'ar' ? ' · اختبار' : ' · Test')}
+          </span>
+          <button className="plain" onClick={handleTogglePreviewAsLearner}>
+            {lang === 'ar' ? 'إنهاء المعاينة' : 'Exit preview'}
+          </button>
+          <button className="plain" onClick={() => void handleLockPortal()}>
+            {lang === 'ar' ? 'تسجيل الخروج' : 'Sign out'}
+          </button>
+        </div>
+      )}
+      <main
+        id="main"
+        tabIndex={-1}
+        className={
+          view === 'learn'
+            ? 'learner flex-1'
+            : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9'
+        }
+      >
+        <Suspense
+          fallback={
+            <p className="ath bound" role="status">
+              {lang === 'ar' ? 'جارٍ تحميل أدوات الفريق…' : 'Loading team tools…'}
+            </p>
+          }
+        >
+          {view === 'interview' && canAccessExecutor && authToken && (
+            <TeamInterviews
+              key={String(testMode)}
+              token={authToken}
+              lang={lang}
+              test={testMode}
+              experiences={experiences}
+              initiatives={initiatives}
+            >
+              {(visible) => (
+                <FieldInterviewStudio
+                  visible={visible}
+                  lang={lang}
+                  t={t}
+                  authToken={authToken}
+                  onApproveExperience={handleApproveExperience}
+                  onToast={showToast}
+                />
+              )}
+            </TeamInterviews>
+          )}
 
-        {view === 'lab' && canAccessExecutor && authToken && (
-          <InitiativeLab
-            lang={lang}
-            t={t}
-            authToken={authToken}
-            experiences={experiences}
-            initiatives={initiatives}
-            autoResearchExperienceId={autoResearchExpId}
-            onClearAutoResearch={() => setAutoResearchExpId(null)}
-            onGoToInterview={() => handleSwitchView('interview')}
-            onSaveInitiative={handleSaveInitiative}
-            onPublishInitiative={handlePublishInitiative}
-            onPreviewInitiative={handleOpenPlayer}
-            onCopyText={(txt) => void handleCopyText(txt)}
-            onToast={showToast}
-          />
-        )}
+          {view === 'lab' && canAccessExecutor && authToken && (
+            <InitiativeLab
+              lang={lang}
+              t={t}
+              authToken={authToken}
+              experiences={experiences}
+              initiatives={initiatives}
+              autoResearchExperienceId={autoResearchExpId}
+              onClearAutoResearch={() => setAutoResearchExpId(null)}
+              onGoToInterview={() => handleSwitchView('interview')}
+              onSaveInitiative={handleSaveInitiative}
+              onPublishInitiative={handlePublishInitiative}
+              onPreviewInitiative={handleOpenPlayer}
+              onCopyText={(txt) => void handleCopyText(txt)}
+              onToast={showToast}
+            />
+          )}
 
-        {view === 'learn' && (
-          <LearnHub clinicId={clinicId} returnKey={returnKey} openClinic={openClinic} sessions={sessions} tab={tab} navigate={navigate}
-            authToken={authToken}
-            testMode={testMode}
-            lang={lang}
-            t={t}
-            canAccessExecutor={canAccessExecutor}
-            initiatives={initiatives}
-            activeInitiativeId={activeInitiativeId}
-            activeRefChainId={activeRefChainId}
-            onOpenPlayer={handleOpenPlayer}
-            onClosePlayer={handleClosePlayer}
-            onOpenPassImpact={(editionLang, initiative) => { setPassEdition({lang: editionLang, initiative}); setPassModalOpen(true); }}
-            onSaveSession={async (sess) => {
-              await saveLearnerSession(sess, testMode);
-            }}
-            onSwitchToInterview={() => handleSwitchView('interview')}
-            onSwitchToObservatory={() => handleSwitchView('observatory')}
-            onToast={showToast}
-          />
-        )}
+          {view === 'learn' && (
+            <LearnHub
+              clinicId={clinicId}
+              returnKey={returnKey}
+              openClinic={openClinic}
+              sessions={sessions}
+              tab={tab}
+              navigate={navigate}
+              authToken={authToken}
+              testMode={testMode}
+              lang={lang}
+              t={t}
+              canAccessExecutor={isExecutor}
+              initiatives={initiatives}
+              activeInitiativeId={activeInitiativeId}
+              activeRefChainId={activeRefChainId}
+              onOpenPlayer={handleOpenPlayer}
+              onClosePlayer={handleClosePlayer}
+              onOpenPassImpact={(editionLang, initiative) => {
+                setPassEdition({ lang: editionLang, initiative });
+                setPassModalOpen(true);
+              }}
+              onSaveSession={async (sess) => {
+                await saveLearnerSession(sess, testMode);
+              }}
+              onToast={showToast}
+            />
+          )}
 
-        {view === 'observatory' && (
-          <ImpactObservatory testMode={testMode}
-            lang={lang}
-            t={t}
-            canAccessExecutor={canAccessExecutor}
-            authToken={authToken}
-            experiences={experiences}
-            initiatives={initiatives}
-            sessions={sessions}
-            impactChains={impactChains}
-            onToast={showToast}
-          />
-        )}
+          {view === 'observatory' && canAccessExecutor && (
+            <ImpactObservatory
+              testMode={testMode}
+              lang={lang}
+              t={t}
+              canAccessExecutor={canAccessExecutor}
+              authToken={authToken}
+              experiences={experiences}
+              initiatives={initiatives}
+              sessions={sessions}
+              impactChains={impactChains}
+              onToast={showToast}
+            />
+          )}
+        </Suspense>
       </main>
 
-      {view!=='learn'&&<footer className="border-t border-emeraldBrand/15 bg-surface/50 py-5 px-4 text-center text-xs text-inkMuted">
-        <p>{t.footerTag}</p>
-      </footer>}
+      {view !== 'learn' && (
+        <footer className="border-t border-emeraldBrand/15 bg-surface/50 py-5 px-4 text-center text-xs text-inkMuted">
+          <p>{t.footerTag}</p>
+        </footer>
+      )}
 
       {/* MODALS */}
       <TeamPortalModal
@@ -617,7 +669,10 @@ function AtharWorkspace() {
         lang={passEdition?.lang || lang}
         t={i18n[passEdition?.lang || lang]}
         initiative={passEdition?.initiative || activeInitiative}
-        onClose={() => { setPassModalOpen(false); setPassEdition(null); }}
+        onClose={() => {
+          setPassModalOpen(false);
+          setPassEdition(null);
+        }}
         onSaveChain={async (chain) => {
           await saveImpactChain(chain, testMode);
         }}
@@ -634,10 +689,7 @@ function AtharWorkspace() {
       />
 
       {/* TOAST CONTAINER */}
-      <div
-        aria-live="polite"
-        className="fixed bottom-5 end-5 z-50 flex flex-col gap-2 pointer-events-none"
-      >
+      <div aria-live="polite" className="fixed bottom-5 end-5 z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((toast) => {
           const cls =
             toast.type === 'success'

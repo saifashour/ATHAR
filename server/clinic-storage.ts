@@ -68,25 +68,34 @@ export function privateDatabase(now: () => number) {
 
 // Encrypted continuation for short-lived instances. Never trust a client-supplied score.
 // The browser sees only the current screen and an authenticated, opaque continuation.
-function sessionKey() {
+function sessionKey(purpose: 'source' | 'continuation') {
   const secret = process.env.SESSION_SECRET?.trim();
-  const key = secret && secret.length >= 16 ? secret : process.env.GEMINI_API_KEY?.trim();
+  const sourceKey = purpose === 'source' && process.env.ATHAR_SOURCE_KEY?.trim();
+  const key = sourceKey || (secret && secret.length >= 16 ? secret : process.env.GEMINI_API_KEY?.trim());
   if (!key || key.length < 16) throw Error('Configure a session secret');
   return createHash('sha256')
-    .update('ATHAR/clinic/continuation/v1\0' + key)
+    .update('ATHAR/clinic/' + purpose + '/v1\0' + key)
     .digest();
 }
-export function seal(state: unknown) {
+export function seal(state: unknown, purpose: 'source' | 'continuation' = 'continuation') {
   const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', sessionKey(), iv);
+  const c = createCipheriv('aes-256-gcm', sessionKey(purpose), iv);
   const body = Buffer.concat([c.update(JSON.stringify(state), 'utf8'), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
 }
-export function unseal<T>(text: unknown): T | undefined {
-  if (typeof text !== 'string' || text.length > 180000 || !/^[A-Za-z0-9_-]+$/.test(text)) return;
+export function unseal<T>(
+  text: unknown,
+  purpose: 'source' | 'continuation' = 'continuation',
+): T | undefined {
+  if (
+    typeof text !== 'string' ||
+    text.length > (purpose === 'source' ? 650000 : 180000) ||
+    !/^[A-Za-z0-9_-]+$/.test(text)
+  )
+    return;
   try {
     const input = Buffer.from(text, 'base64url');
-    const c = createDecipheriv('aes-256-gcm', sessionKey(), input.subarray(0, 12));
+    const c = createDecipheriv('aes-256-gcm', sessionKey(purpose), input.subarray(0, 12));
     c.setAuthTag(input.subarray(12, 28));
     return JSON.parse(Buffer.concat([c.update(input.subarray(28)), c.final()]).toString('utf8'));
   } catch {

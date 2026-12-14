@@ -18,7 +18,7 @@ export const i18n = {
     previewAsLearnerBtn: 'معاينة كمتعلم',
     previewBannerText: 'أنت تعاين المنصة الآن بوضع «المتعلم» — أدوات الفريق مخفية مؤقتاً.',
     exitPreviewBtn: 'العودة إلى بوابة الفريق',
-    teamModalTitle: 'بوابة منفّذي المبادرة',
+    teamModalTitle: 'بوابة الفريق',
     teamModalDesc:
       'هذا القسم مخصص للفريق التطوعي لإجراء المقابلات الميدانية، بناء المبادرات، واعتمادها للنشر. أدخل رمز الوصول للمتابعة.',
     teamSetupDesc:
@@ -43,10 +43,10 @@ export const i18n = {
     flowLearn: '🎓 أريد أن أتعلم',
     flowPass: '✦ مرّر الأثر',
 
-    studioBadge: 'استوديو الفريق التطوعي الميداني',
+    studioBadge: 'توثيق الخبرة',
     studioTitle: 'إدخال مقابلة ميدانية',
     studioSub:
-      'سجّل المقابلة صوتياً مباشرة، أو ارفع تسجيلاً مسبقاً، أو الصق النص. سيقوم Gemini بالتفريغ واكتشاف النواقص واقتراح أسئلة متابعة فورية قبل استخلاص المعرفة الضمنية.',
+      'استأذن صاحب الخبرة قبل التسجيل. سجّل أو ارفع مقطعًا أو اكتب نصًا. يراجع Gemini التفاصيل ويقترح أسئلة تكشف كيف اتّخذ قراره وما تعلّمه.',
     newSessionBtn: '+ مقابلة ميدانية جديدة',
 
     metaTitle: 'بيانات صاحب الخبرة (اختياري)',
@@ -139,7 +139,7 @@ export const i18n = {
     previewAsLearnerBtn: 'Preview as Learner',
     previewBannerText: 'You are previewing as a Learner — Executor tools are temporarily hidden.',
     exitPreviewBtn: 'Return to Team Portal',
-    teamModalTitle: 'Initiative Executor Portal',
+    teamModalTitle: 'Team portal',
     teamModalDesc:
       'Restricted to the volunteer team for conducting field interviews, building initiatives, and publishing. Enter the Team Access Code to continue.',
     teamSetupDesc:
@@ -164,10 +164,10 @@ export const i18n = {
     flowLearn: '🎓 I Want to Learn',
     flowPass: '✦ Pass the Impact',
 
-    studioBadge: 'Volunteer Field Interview Studio',
+    studioBadge: 'Capture community knowledge',
     studioTitle: 'Field Interview Studio',
     studioSub:
-      'Record a field interview directly, upload an audio recording, or paste/upload a transcript. Gemini transcribes, detects missing gaps, suggests live follow-up questions, and extracts tacit knowledge.',
+      'Ask permission before recording. Record, upload or paste a transcript. Gemini suggests follow-up questions to explore the decision and the lesson behind it.',
     newSessionBtn: '+ New Field Interview',
 
     metaTitle: 'Interviewee Metadata (Optional)',

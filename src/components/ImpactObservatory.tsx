@@ -79,7 +79,7 @@ export function ImpactObservatory({
   return (
     <section className="view-panel space-y-8">
       {canAccessExecutor && authToken && <ClinicReport key={String(testMode)} lang={lang} token={authToken} test={testMode}/>}
-      <p>{tr('السجلات السابقة وتمارين الاختيار · مستقلة عن تقييم المقابلات','Legacy and choice exercises · separate from interview assessments')}</p>
+      <p>{tr('السجلات السابقة وتمارين الاختيار · مستقلة عن نتائج المبادرات التطبيقية','Legacy and choice exercises · separate from applied initiative results')}</p>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <span className="text-xs font-bold uppercase tracking-wider text-emeraldBrand">
@@ -162,7 +162,7 @@ export function ImpactObservatory({
                   <path
                     key={`edge-exp-${n.id}`}
                     d={`M 200 ${n.fromExpY} C 240 ${n.fromExpY}, 240 ${n.y}, 280 ${n.y}`}
-                    stroke="#10B981"
+                    stroke="var(--brand)"
                     strokeWidth="2"
                     fill="none"
                   />
@@ -173,7 +173,7 @@ export function ImpactObservatory({
                   <path
                     key={`edge-init-${n.id}`}
                     d={`M 460 ${n.fromInitY} C 500 ${n.fromInitY}, 500 ${n.y}, 540 ${n.y}`}
-                    stroke="#EAB308"
+                    stroke="#ad671e"
                     strokeWidth="2"
                     strokeDasharray="4 3"
                     fill="none"
@@ -183,12 +183,12 @@ export function ImpactObservatory({
 
               {graph.expNodes.map((n) => (
                 <g key={n.id}>
-                  <rect x="20" y={n.y - 18} width="180" height="36" rx="12" fill="#10B981" />
+                  <rect x="20" y={n.y - 18} width="180" height="36" rx="12" fill="var(--brand)" />
                   <text
                     x="110"
                     y={n.y + 4}
                     textAnchor="middle"
-                    fill="#0A0F0D"
+                    fill="#ffffff"
                     fontSize="11"
                     fontWeight="800"
                   >
@@ -205,15 +205,15 @@ export function ImpactObservatory({
                     width="180"
                     height="36"
                     rx="12"
-                    fill="#17231E"
-                    stroke="#10B981"
+                    fill="var(--tint)"
+                    stroke="var(--brand)"
                     strokeWidth="1.5"
                   />
                   <text
                     x="370"
                     y={n.y + 4}
                     textAnchor="middle"
-                    fill="#F3F7F5"
+                    fill="var(--ink)"
                     fontSize="11"
                     fontWeight="700"
                   >
@@ -230,15 +230,15 @@ export function ImpactObservatory({
                     width="180"
                     height="36"
                     rx="12"
-                    fill="#2A2411"
-                    stroke="#EAB308"
+                    fill="#fff2dd"
+                    stroke="#ad671e"
                     strokeWidth="1.5"
                   />
                   <text
                     x="630"
                     y={n.y + 4}
                     textAnchor="middle"
-                    fill="#FDE047"
+                    fill="#6f3909"
                     fontSize="11"
                     fontWeight="700"
                   >

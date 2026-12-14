@@ -1,9 +1,10 @@
 export function Art({ index }: { index: number }) {
-  const i = index % 3;
+  const i = index % 4;
   const [ink, color, soft, extra] = [
-    ['#103f4d', '#1a907e', '#b7e1d3', '#ffba5f'],
-    ['#563a39', '#e7884b', '#fad3aa', '#327063'],
-    ['#353467', '#7166bd', '#d0ccf5', '#ffba4c'],
+    ['#093e36', '#1a907e', '#b7e1d3', '#ffba5f'],
+    ['#4f3825', '#e7884b', '#fad3aa', '#327063'],
+    ['#093e36', '#277566', '#bcdcc7', '#ffba4c'],
+    ['#093e36', '#146859', '#f6d6a3', '#d28426'],
   ][i];
   return (
     <svg
@@ -29,7 +30,18 @@ export function Art({ index }: { index: number }) {
       <g fill={extra} stroke="none">
         <path d="M81 33q2 13 13 14-11 2-13 14-2-12-13-14 11-1 13-14M282 91q2 12 12 13-10 2-12 13-2-11-12-13 10-1 12-13M239 12l3 7 7 2-7 3-3 8-3-8-6-3 6-2Z" />
       </g>
-      {i === 0 ? (
+      {i === 3 ? (
+        <g>
+          <path d="M103 107h154v12q-3 9-17 9H120q-15 0-17-9Z" fill={color} />
+          <rect x="113" y="33" width="134" height="78" rx="6" fill="#fffdfa" />
+          <path d="M120 101V40H240V101Z" fill="#dff3eb" />
+          <path d="M181 93q-24-9-47-4V53q23-5 47 6 24-11 47-6v36q-23-5-47 4Z" fill="#fff" />
+          <path d="M181 59v34m-38-29 28 3m-28 6 21 3m27-9 27-3m-27 12 21-3" />
+          <circle cx="236" cy="40" r="20" fill="#f6bf7a" />
+          <path d="m227 40 6 6 12-13" strokeWidth="4" />
+          <path d="M162 112h36" stroke="#fff" />
+        </g>
+      ) : i === 0 ? (
         <>
           <g transform="rotate(-8 150 72)">
             <path
@@ -71,7 +83,7 @@ export function Art({ index }: { index: number }) {
         <>
           <g transform="rotate(-7 179 90)">
             <rect x="113" y="54" rx="8" width="131" height="80" fill={color} />
-            <path d="M113 60l63 47 68-47" fill="#afa7ef" />
+            <path d="M113 60l63 47 68-47" fill="#99cdae" />
             <path d="M115 131l48-39m78 39-47-39" />
             <path d="M131 73V33q0-6 7-6h81q6 0 6 6v40l-49 34Z" fill="#fffefa" />
             <path d="M147 45h49m-49 13h62m-62 13h33" stroke={color} strokeWidth="4" />

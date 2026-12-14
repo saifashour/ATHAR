@@ -153,11 +153,8 @@ export function InitiativeLab({
         createdAt: Date.now(),
         sourceExperienceId: activeExp.id,
         sourceExperienceTitle: activeExp.title,
-        contributorName: activeExp.contributorName,
-        experienceContext:
-          (activeExp.tacitKnowledge?.goldenRules || []).join(' | ') ||
-          activeExp.facts?.context ||
-          '',
+        contributorName: isAr?'مساهم من المجتمع':'Community contributor',
+        experienceContext: (activeExp.tacitKnowledge?.goldenRules || []).join(' | '),
         researchSources: researchResult.sources || [],
         title: built.title,
         targetAudience: built.targetAudience,

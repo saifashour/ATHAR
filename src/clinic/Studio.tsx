@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, ClipboardList, Download, Mic, RefreshCcw } from 'lucide-react';
-import type { Initiative, Lang } from '../types';
+import type { Initiative, Lang, Experience } from '../types';
 import { Dictate } from '../learn/Access';
 import { scrub } from '../learn/personal';
 import { clinic, download, linkTo, useCatalog, useStatus } from './client';
@@ -9,7 +9,13 @@ type Team = { token: string; lang: Lang; test: boolean };
 type Report = { stats: Stats; queue: { id: string; appeal?: string; proof?: string; review?: string }[] };
 type Brief = { topic: string; count: number; pairs: number; intervention: string; question: string };
 
-export function ClinicStudio({ lang, token, test, initiatives }: Team & { initiatives: Initiative[] }) {
+export function ClinicStudio({
+  lang,
+  token,
+  test,
+  initiatives,
+  experiences,
+}: Team & { initiatives: Initiative[]; experiences: Experience[] }) {
   const t = (a: string, b: string) => (lang === 'ar' ? a : b);
   const [text, set] = useState(''),
     [draft, edit] = useState<Blueprint>(),
@@ -20,7 +26,7 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
     [saved, publish] = useState<Listing>();
   const [edition, updated] = useState(0);
   const service = useStatus();
-  const published = useCatalog(test, token, edition);
+  const published = useCatalog(test, token, edition, true);
   const prompts = [
     t('شو صار، وشو كان القرار الصعب؟', 'What happened and what made the decision hard?'),
     t(
@@ -45,7 +51,14 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
       else {
         const result = await clinic<Listing>(
           'approve',
-          { lang, test, approved, sourceId: source, book: draft },
+          {
+            lang,
+            test,
+            approved,
+            publishLesson: true,
+            sourceId: source.startsWith('experience:') ? '' : source,
+            book: draft,
+          },
           token,
         );
         publish(result);
@@ -68,7 +81,7 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
   return (
     <section className="ath clinic-team stack">
       <div className="line">
-        <h2>{t('حوّل خبرتك لمقابلة', 'Turn your experience into an interview')}</h2>
+        <h1>{t('صمّم مبادرة إلكترونية من الخبرة', 'Build a digital initiative from experience')}</h1>
         <b className="kicker">
           <Mic />
           {test ? t('وضع الاختبار', 'Test mode') : t('مبادرة ميدانية', 'Field initiative')}
@@ -83,16 +96,16 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
       {service?.renderLocal && (
         <p role="status" className="clinic-warning">
           {t(
-            'المقابلات والنتائج محفوظة محليًا. قبل النشر الميداني، تأكد أن ملف SQLite على قرص دائم أو اضبط ATHAR_POSTGRES_URL. قد تؤدي إعادة التشغيل إلى فقدان النتائج وتعطّل روابط المتابعة.',
-            'Interviews and results are local. Before field use, keep SQLite on a persistent disk or set ATHAR_POSTGRES_URL. A restart could otherwise erase results and break check-in links.',
+            'المبادرات الجديدة والنتائج محفوظة محليًا. قبل النشر الميداني، تأكد أن ملف SQLite على قرص دائم أو اضبط ATHAR_POSTGRES_URL. قد تؤدي إعادة التشغيل إلى فقدان النتائج وتعطّل روابط المتابعة.',
+            'New initiatives and results are local. Before field use, keep SQLite on a persistent disk or set ATHAR_POSTGRES_URL. A restart could otherwise erase results and break check-in links.',
           )}
         </p>
       )}
       {service?.storage === 'practice' && (
         <p role="status" className="clinic-warning">
           {t(
-            'التدريب متاح. لنشر المقابلات وحفظ المتابعة اضبط ATHAR_POSTGRES_URL على الخادم.',
-            'Practice is available. Set ATHAR_POSTGRES_URL on the server to publish field interviews and record follow-up.',
+            'التدريب متاح. لنشر المبادرات وحفظ المتابعة اضبط ATHAR_POSTGRES_URL على الخادم.',
+            'Practice is available. Set ATHAR_POSTGRES_URL on the server to publish initiatives and record follow-up.',
           )}
         </p>
       )}
@@ -100,17 +113,38 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
         {!draft ? (
           <>
             <label>
-              {t('اربطها بمبادرة منشورة (اختياري)', 'Link a published initiative (optional)')}
+              {t(
+                'ابدأ بخبرة معتمدة أو مبادرة منشورة (اختياري)',
+                'Start from an approved interview or published initiative (optional)',
+              )}
               <select
                 className="clinic-input"
                 value={source}
                 onChange={(e) => {
-                  const selected = initiatives.find((i) => i.id === e.target.value);
-                  link(e.target.value);
-                  set(selected?.experienceContext?.slice(0, 4800) || '');
+                  const value = e.target.value;
+                  link(value);
+                  // Never copy contributor metadata, raw facts or the interview transcript.
+                  const exp = experiences.find((x) => 'experience:' + x.id === value);
+                  const content = exp
+                    ? [
+                        ...(exp.tacitKnowledge?.goldenRules || []),
+                        ...(exp.tacitKnowledge?.earlyWarningSigns || []),
+                        ...(exp.tacitKnowledge?.practicalSkills || []),
+                      ].join('\n')
+                    : initiatives.find((i) => i.id === value)?.experienceContext || '';
+                  set(scrub(content).slice(0, 4800));
                 }}
               >
                 <option value="">{t('مبادرة مستقلة', 'Standalone initiative')}</option>
+                {experiences.length > 0 && (
+                  <optgroup label={t('المقابلات المعتمدة', 'Approved field interviews')}>
+                    {experiences.map((x) => (
+                      <option key={x.id} value={'experience:' + x.id}>
+                        {x.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 {initiatives
                   .filter((i) => i.status === 'published')
                   .map((i) => (
@@ -120,6 +154,14 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
                   ))}
               </select>
             </label>
+            {source.startsWith('experience:') && (
+              <p className="clinic-note">
+                {t(
+                  'نسخنا القواعد وإشارات التحذير والمهارات فقط. راجع النص واحذف أي تفاصيل شخصية قبل إرساله.',
+                  'Only rules, warning signs and skills were copied. Review and remove identifying details before sending.',
+                )}
+              </p>
+            )}
             <ol className="list-decimal ps-6">
               {prompts.map((p) => (
                 <li key={p}>{p}</li>
@@ -223,8 +265,8 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
             <label>
               <input type="checkbox" checked={approved} onChange={(e) => confirm(e.target.checked)} />{' '}
               {t(
-                'وافق صاحب الخبرة على المحتوى والمعايير وتكافؤ الموقفين وأسئلة الضغط ونشر هذه النسخة.',
-                'Contributor approved the text, criteria, matched tasks, pressure questions and release of this edition.',
+                'وافق صاحب الخبرة على المحتوى والمعايير وتكافؤ الموقفين وأسئلة الضغط ونشر الأنشطة للمتعلّمين دون نص المقابلة.',
+                'Contributor approved the text, criteria, matched tasks, pressure questions and release of these activities without the interview transcript.',
               )}
             </label>
           </>
@@ -237,7 +279,7 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
           {waiting
             ? t('جارٍ التنفيذ…', 'Working…')
             : draft
-              ? t('اعتمد وانشر المقابلة', 'Approve and publish interview')
+              ? t('اعتمد وانشر المبادرة', 'Approve and publish initiative')
               : t('اقترح معايير وموقفين', 'Draft criteria and two tasks')}
         </button>
       </fieldset>
@@ -257,7 +299,7 @@ export function ClinicStudio({ lang, token, test, initiatives }: Team & { initia
       {published.length > 0 && (
         <details>
           <summary>
-            {t('روابط المقابلات', 'Interview links')} ({published.length})
+            {t('المبادرات الإلكترونية المعتمدة', 'Approved digital initiatives')} ({published.length})
           </summary>
           {published.map((p) => (
             <label key={p.id} className="stack">
@@ -356,7 +398,8 @@ export function ClinicReport({ lang, token, test }: Team) {
     <section className="ath clinic-team stack">
       <div className="line">
         <h2>
-          {t('أثر المقابلات', 'Interview outcomes')} · {test ? t('اختبار', 'Test') : t('ميداني', 'Field')}
+          {t('أثر المبادرات التطبيقية', 'Applied initiative outcomes')} ·{' '}
+          {test ? t('اختبار', 'Test') : t('ميداني', 'Field')}
         </h2>
         <button className="plain" disabled={busy} onClick={() => update((v) => v + 1)}>
           <RefreshCcw />
@@ -374,6 +417,7 @@ export function ClinicReport({ lang, token, test }: Team) {
           <option value="">{t('كل المبادرات', 'All initiatives')}</option>
           {list.map((p) => (
             <option key={p.id} value={p.id}>
+              {!p.learning && t('مقابلة سابقة · ', 'Earlier interview · ')}
               {p.title} · {p.version.slice(0, 6)}
             </option>
           ))}

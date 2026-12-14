@@ -1,31 +1,35 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @theme {
-  --color-obsidian: #0A0F0D;
-  --color-surface: #111916;
-  --color-surfaceLight: #17231E;
-  --color-emeraldBrand: #10B981;
-  --color-emeraldDeep: #059669;
-  --color-emeraldGlow: rgba(16, 185, 129, 0.14);
-  --color-goldAccent: #EAB308;
-  --color-inkLight: #F3F7F5;
-  --color-inkMuted: #94A69E;
-
-  --shadow-glow: 0 0 28px -6px rgba(16, 185, 129, 0.25);
-  --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.45);
+  --color-obsidian: var(--paper);
+  --color-surface: var(--card);
+  --color-surfaceLight: var(--tint);
+  --color-emeraldBrand: var(--brand);
+  --color-emeraldDeep: var(--pine);
+  --color-emeraldGlow: #05665424;
+  --color-goldAccent: var(--bronze);
+  --color-inkLight: var(--ink);
+  --color-inkMuted: var(--muted);
+  --color-emerald-400: var(--pine);
+  --color-amber-300: #ffdaaa;
+  --color-amber-400: var(--bronze);
+  --color-amber-500: #d58425;
+  --color-red-500: #b63429;
+  --color-red-600: #a32d23;
+  --shadow-glow: 0 5px 20px -6px #05665435;
+  --shadow-card: 0 4px 20px -4px #093e3614;
 }
-
 body {
-  background-color: #0A0F0D;
-  color: #F3F7F5;
+  background-color: var(--paper);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
 
-html[dir="rtl"] body {
+html[dir='rtl'] body {
   font-family: 'Cairo Variable', sans-serif;
 }
 
-html[dir="ltr"] body {
+html[dir='ltr'] body {
   font-family: 'Inter Variable', sans-serif;
 }
 
@@ -72,4 +76,52 @@ html[dir="ltr"] body {
 .thin-scroll::-webkit-scrollbar-thumb {
   background: #263830;
   border-radius: 999px;
+}
+
+/* The original studio and its dialogs share the same paper, pine and amber palette. */
+.text-obsidian {
+  color: white;
+}
+.bg-amber-400.text-obsidian {
+  color: #2b251c;
+}
+:is(.text-amber-200, .text-amber-300, .text-amber-400) {
+  color: #794009;
+}
+:is(.text-red-200, .text-red-300, .text-red-400) {
+  color: #96241f;
+}
+.hover\:bg-emeraldBrand:hover {
+  color: white;
+}
+.view-panel :is(button, select, input:not([type='checkbox'], [type='radio'])),
+[role='dialog'] :is(button, input:not([type='checkbox'], [type='radio'])) {
+  min-height: 2.75rem;
+}
+.view-panel :is(input, select, textarea),
+[role='dialog'] :is(input, select, textarea) {
+  border-color: #798f86;
+  accent-color: var(--brand);
+}
+.view-panel :is(input, textarea)::placeholder,
+[role='dialog'] input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.view-panel :is(.text-xs, .text-\[11px\]),
+[role='dialog'] .text-xs {
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+.view-panel {
+  overflow-wrap: anywhere;
+}
+.a-contrast :is(.view-panel, [role='dialog']) :is(input, select, textarea, button, .border) {
+  border: 2px solid var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-panel,
+  .pulse-rec {
+    animation: none;
+  }
 }

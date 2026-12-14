@@ -1,10 +1,12 @@
 :root {
-  --paper: #f9fbfb;
-  --ink: #122f35;
-  --muted: #486168;
-  --brand: #006f60;
-  --tint: #e2f4ef;
-  --line: #d8e4e3;
+  --pine: #093e36;
+  --bronze: #f6bf7a;
+  --paper: #f8f8f3;
+  --ink: #143c34;
+  --muted: #445f59;
+  --brand: #056654;
+  --tint: #e4f2ea;
+  --line: #d6e1d9;
   --card: #fff;
   --accent: #f2a443;
   --radius: 1.3rem;
@@ -30,7 +32,7 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid #2270dc !important;
+  outline: 3px solid #995011 !important;
   outline-offset: 4px !important;
   box-shadow: 0 0 0 4px white !important;
 }
@@ -56,7 +58,20 @@ h1[tabindex]:focus,
   font-weight: 750;
 }
 .ath
-  :where(button, .kicker, .actions, .tools, nav, .resume, .meta, .meta span, .switch, .tip, .line, .choice) {
+  :where(
+    button,
+    .kicker,
+    .actions,
+    .tools,
+    nav,
+    .resume,
+    .meta,
+    .meta span,
+    .switch,
+    .tip,
+    .line,
+    .choice
+  ) {
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -338,12 +353,12 @@ h1[tabindex]:focus,
   font-size: 0.94rem;
 }
 .search:focus-within {
-  outline: 3px solid #2270dc;
+  outline: 3px solid #995011;
   outline-offset: 2px;
 }
 .shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   gap: 1.5rem;
 }
 .ticket {
@@ -384,7 +399,7 @@ h1[tabindex]:focus,
   background: #fff0dc;
 }
 .color2 .paint {
-  background: #edeafe;
+  background: #e6f0df;
 }
 .drawing {
   width: 100%;
@@ -418,7 +433,7 @@ h1[tabindex]:focus,
   color: #995119;
 }
 .color2 .meta span:first-child {
-  color: #58479d;
+  color: var(--brand);
 }
 .meta svg {
   width: 1.05rem !important;
@@ -603,8 +618,9 @@ html.a-contrast {
   --card: #fff;
   --line: #222;
   --paper: #fff;
-  --color-inkMuted: white;
-  --color-emeraldBrand: #47ffba;
+  --pine: #002e26;
+  --color-inkMuted: var(--muted);
+  --color-emeraldBrand: var(--brand);
 }
 .a-contrast .ath :is(.choice, .solid, .access, .search, .icon, .example) {
   border: 2px solid currentColor;
@@ -832,7 +848,7 @@ html.a-space .ath .copy > p {
   display: block;
 }
 .ath .choice:has(input:focus-visible) {
-  outline: 3px solid #2270dc;
+  outline: 3px solid #995011;
   outline-offset: 3px;
 }
 .ath .choice input:focus-visible {
@@ -861,5 +877,209 @@ html.a-space .ath .copy > p {
   }
   .ath .stack {
     min-width: 0;
+  }
+}
+
+.head .team-entry {
+  background: var(--tint);
+  padding: 0.5rem 0.9rem;
+  color: var(--brand);
+  border-radius: 1rem;
+}
+.head .team-entry:hover {
+  color: white;
+  background: var(--brand);
+}
+.ath .team-bar,
+.ath.preview-strip,
+.ath .skill-map li {
+  display: flex;
+  gap: 0.65rem;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ath .team-bar {
+  border-top: 1px solid var(--line);
+  padding-block: 0.35rem;
+}
+.ath .team-bar strong {
+  color: var(--brand);
+}
+.ath .team-bar .plain,
+.ath.preview-strip .plain {
+  font-size: 0.9rem;
+}
+.ath .team-bar .plain[aria-pressed='true'] {
+  background: #ffe8ca;
+  color: #663900;
+}
+.ath.preview-strip {
+  justify-content: center;
+  background: var(--tint);
+  padding: 0.5rem;
+}
+.team-tools {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 1.75rem;
+}
+.ath.team-tools button {
+  border: 1px solid var(--line);
+  background: var(--card);
+  justify-content: flex-start;
+  text-align: start;
+  padding: 1rem 1.15rem;
+  gap: 0.85rem;
+  color: var(--ink);
+  border-radius: 1.1rem;
+  font-size: 1.05rem;
+}
+.ath.team-tools button[aria-pressed='true'] {
+  color: white;
+  background: var(--pine);
+}
+.team-tools button[aria-pressed='true'] svg {
+  color: var(--bronze);
+}
+.ath.team-tools button:hover {
+  border-color: var(--brand);
+}
+.ath.team-tools small {
+  display: block;
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 0.86rem;
+  margin-top: 0.22rem;
+}
+.ath.team-tools button[aria-pressed='true'] small {
+  color: #dcf1e8;
+}
+.skill-map li {
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.skill-map b {
+  color: var(--brand);
+  font-size: 0.9rem;
+}
+.skill-map .needs {
+  color: #81450e;
+}
+.color3 .paint {
+  background: #fff1dc;
+}
+.ticket,
+.ticket .copy {
+  display: flex;
+  flex-direction: column;
+}
+.ticket .copy {
+  flex: 1;
+}
+.ticket .resume {
+  margin-top: auto;
+  padding-top: 1rem;
+  color: var(--brand);
+}
+.ticket .meta {
+  font-size: 0.82rem;
+  gap: 0.65rem;
+}
+@media (max-width: 60rem) {
+  .ath.team-tools button {
+    padding: 0.85rem;
+    gap: 0.6rem;
+  }
+  .ath.team-tools small {
+    display: none;
+  }
+}
+@media (max-width: 45rem) {
+  .ath.team-tools {
+    gap: 0.35rem;
+    margin-bottom: 1.25rem;
+  }
+  .ath.team-tools button {
+    font-size: 0.83rem;
+    gap: 0.35rem;
+    flex-direction: column;
+    padding: 0.75rem 0.3rem;
+    text-align: center;
+  }
+  .ath .team-bar .actions {
+    gap: 0.2rem;
+    flex-wrap: wrap;
+  }
+  .ath .team-bar .plain {
+    font-size: 0.82rem;
+    padding: 0.4rem;
+  }
+  .ath .team-bar strong {
+    font-size: 0.9rem;
+  }
+  .head .team-entry {
+    padding: 0.5rem;
+  }
+  .head .team-entry span {
+    font-size: 0.79rem;
+  }
+  .team-header .head nav button {
+    font-size: 0.8rem;
+  }
+}
+
+.ath textarea::placeholder,
+.ath input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.ath .clinic-links .actions {
+  flex-wrap: nowrap;
+}
+.ath.clinic-team h1 {
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+}
+.field-layout,
+.field-layout > *,
+.field-layout :is(button, input, textarea, section, div) {
+  min-width: 0;
+}
+.field-layout :is(canvas, audio, input, textarea) {
+  max-width: 100%;
+}
+.field-layout button span {
+  min-width: 0;
+}
+@media (max-width: 36rem) {
+  .clinic-links .actions {
+    font-size: 0.82rem;
+    flex-wrap: nowrap;
+  }
+  .field-layout [role='group'] button {
+    flex-direction: column;
+    padding-inline: 0.25rem;
+  }
+}
+@media (max-width: 22rem) {
+  .head .team-entry span {
+    display: none;
+  }
+  .clinic-links .actions svg {
+    display: none;
+  }
+  .field-layout [role='group'],
+  .ath.team-tools {
+    grid-template-columns: 1fr;
+  }
+  .ath.team-tools button {
+    flex-direction: row;
+  }
+  .field-layout .flex {
+    flex-wrap: wrap;
+  }
+  .field-layout :is(.p-5, .p-6, .p-8) {
+    padding: 0.72rem;
   }
 }

@@ -7,6 +7,7 @@ import {
   Download,
   LockKeyhole,
   MessagesSquare,
+  BookOpen,
   Sparkles,
   Trash2,
   ArrowUpRight,
@@ -14,7 +15,7 @@ import {
   Minus,
 } from 'lucide-react';
 import { Dialog, Listen, Dictate } from '../learn/Access';
-import { clearSession, read, store } from '../learn/model';
+import { clearSession, lessonKey, read, store } from '../learn/model';
 import { scrub } from '../learn/personal';
 import type { Lang } from '../types';
 import { demo, internship, type Screen } from './core';
@@ -22,6 +23,7 @@ import { clinic, download, useStatus } from './client';
 
 const translate = (lang: Lang) => (a: string, b: string) => (lang === 'ar' ? a : b);
 type Props = {
+  learning?: boolean;
   id: string;
   title?: string;
   test: boolean;
@@ -52,14 +54,15 @@ const blank = (): Data => ({
   answer: '',
   draft: '',
 });
-const progressKey = (test: boolean, id: string) => 'athar:clinic:' + test + ':' + id;
 const label = (score: number | null) => (score === null ? '—' : score + ' / 8');
-export function Room({ id, title, test, token, lang, exit, alternative }: Props) {
+export function Room({ learning = false, id, title, test, token, lang, exit, alternative }: Props) {
   const t = translate(lang),
     ar = lang === 'ar',
     Arrow = ar ? ArrowLeft : ArrowRight;
-  const key = progressKey(test, id) + (token ? ':team' : ':learner');
-  const [d, set] = useState<Data>(() => read(key, blank()));
+  const key = lessonKey(test, id);
+  const keep = learning && !token;
+  const op = (name: string) => (learning ? 'learn/' + name : name);
+  const [d, set] = useState<Data>(() => (keep ? read(key, blank()) : blank()));
   const s = d.screen,
     book = internship(lang),
     state = useStatus();
@@ -92,15 +95,24 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
   const textLang = s?.lang || lang;
   const strongest = s?.before?.marks.filter((m) => m.score === 2 && !s.focus?.includes(m.criterionId))[0];
   const titleText =
-    s?.title || title || (id === demo ? book.title : t('مبادرة مجتمعية', 'Community interview'));
-  const controls = [
-    t('موقفك', 'Your situation'),
-    t('تدريبك', 'Coaching'),
-    t('جرّب بنفسك', 'Try again'),
-    t('نتيجتك', 'Results'),
-  ];
+    s?.title || title || (id === demo ? book.title : t('مبادرة مجتمعية', 'Community initiative'));
+  const controls = learning
+    ? [
+        t('قياس قبلي', 'Baseline'),
+        t('درس مخصّص', 'Your lesson'),
+        t('تطبيق مستقل', 'Apply it'),
+        t('نتيجتك', 'Results'),
+      ]
+    : [
+        t('موقفك', 'Your situation'),
+        t('تدريبك', 'Coaching'),
+        t('جرّب بنفسك', 'Try again'),
+        t('نتيجتك', 'Results'),
+      ];
   const question = intro
-    ? t('شو هدفك من المقابلة؟', 'What would you like to achieve?')
+    ? learning
+      ? t('حدّد هدفك من التدريب', 'Set your learning goal')
+      : t('شو هدفك من المقابلة؟', 'What would you like to achieve?')
     : phase === 'pending'
       ? t('نحتاج دليلًا أوضح', 'More evidence needed')
       : finish
@@ -113,11 +125,12 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
               ? t('تدريبك الشخصي', 'Your personal exercise')
               : step === 2
                 ? t('موقف جديد، بدون مساعدة', 'A fresh task, on your own')
-                : t('احكِ عن موقف عشته', 'Describe a real situation');
+                : learning
+                  ? t('جرّب هذا الموقف قبل التدريب', 'Try this task before the lesson')
+                  : t('احكِ عن موقف عشته', 'Describe a real situation');
   useEffect(() => {
-    store(key, d);
-    if (d.screen || offline) store('athar:recentClinic:' + test, id);
-  }, [d, key]);
+    if (keep) store(key, d);
+  }, [d, key, keep]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -125,13 +138,15 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
   useEffect(() => () => request.current?.abort(), []);
   const end = () => {
     request.current?.abort();
-    if (s) void clinic('end', { sid: s.sid }).catch(() => {});
-    clearSession();
-    store('athar:lang', lang);
+    if (s) void clinic(op('end'), { sid: s.sid, test }, token).catch(() => {});
+    if (keep) {
+      clearSession();
+      store('athar:lang', lang);
+    }
     exit();
   };
   function offlineStart() {
-    if (s) void clinic('end', { sid: s.sid }).catch(() => {});
+    if (s) void clinic(op('end'), { sid: s.sid, test }, token).catch(() => {});
     fail('');
     set({ ...blank(), offline: 0, goal: d.goal });
   }
@@ -162,7 +177,7 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
             simple: document.documentElement.classList.contains('a-simple'),
           };
       const next = await clinic<Screen>(
-        s ? 'step' : 'begin',
+        op(s ? 'step' : 'begin'),
         body,
         token,
         AbortSignal.any([control.signal, AbortSignal.timeout(145000)]),
@@ -196,7 +211,7 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
           : failure === '429'
             ? t('طلبات كثيرة. حاول بعد دقيقة.', 'Too many requests. Retry in a minute.')
             : failure === '404'
-              ? t('هذه المبادرة غير متاحة.', 'This interview is unavailable.')
+              ? t('هذه المبادرة غير متاحة.', 'This activity is unavailable.')
               : t(
                   'التقييم غير متاح حاليًا. احتفظنا بإجابتك في هذا التبويب.',
                   'Assessment unavailable. Your answer is still in this tab.',
@@ -270,7 +285,7 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
       <div className="line">
         <button className="plain" onClick={exit}>
           {ar ? <ArrowRight /> : <ArrowLeft />}
-          {t('الرئيسية', 'Home')}
+          {learning ? t('المبادرات', 'Initiatives') : t('المحاكاة', 'Simulations')}
         </button>
         <button className="plain" onClick={() => ask(true)}>
           <Trash2 />
@@ -280,12 +295,14 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
       <div className="clinic-frame">
         <aside>
           <div className="clinic-tag">
-            <MessagesSquare />
-            {id === demo
-              ? t('مقابلة تجريبية', 'Practice interview')
-              : test
-                ? t('اختبار الفريق', 'Team test')
-                : t('خبرة مجتمعية', 'Community interview')}
+            {learning ? <BookOpen /> : <MessagesSquare />}
+            {learning
+              ? t('مبادرة إلكترونية', 'Online initiative')
+              : id === demo
+                ? t('مقابلة تجريبية', 'Practice interview')
+                : test
+                  ? t('اختبار الفريق', 'Team test')
+                  : t('خبرة مجتمعية', 'Community initiative')}
           </div>
           <h2 dir="auto">{titleText}</h2>
           <ol>
@@ -318,8 +335,8 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
                       'Imagine applying for your first internship. Use a class or volunteer experience. This practice stays out of team statistics.',
                     )
                   : t(
-                      'تدرّب على موقف صاغه الفريق مع صاحب الخبرة. يمكنك الإجابة بلغتك المفضلة.',
-                      'Practise a situation reviewed by the team with a contributor. Answer in your preferred language.',
+                      'طبّق ما تعرفه في موقف قصير. نستخدم إجابتك لاختيار درس، ثم نقيس أداءك في موقف جديد بنفس المعايير.',
+                      'Try a short task. Your response guides your lesson. Apply it to a fresh task scored against the same criteria.',
                     )}
               </p>
               <label className="stack">
@@ -334,10 +351,17 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
                   maxLength={500}
                   value={d.goal}
                   onChange={(e) => update({ goal: e.target.value })}
-                  placeholder={t(
-                    'مثلاً، بدي أوضح دوري في مشروع الفريق',
-                    'For example, explain my role in a group project',
-                  )}
+                  placeholder={
+                    learning
+                      ? t(
+                          'مثلاً، بدي أفهم كيف أختار بين حلّين',
+                          'For example, deciding between two solutions',
+                        )
+                      : t(
+                          'مثلاً، بدي أوضح دوري في مشروع الفريق',
+                          'For example, explain my role in a group project',
+                        )
+                  }
                 />
               </label>
               <fieldset disabled={wait}>
@@ -368,7 +392,7 @@ export function Room({ id, title, test, token, lang, exit, alternative }: Props)
                     'Your goal and answers go to Gemini for assessment and coaching. Omit names and contact details. The draft stays in this tab, and the server session lasts 45 minutes. Clear it when done.',
                   )}
                 </p>
-                {id !== demo && (!token || test) && (
+                {learning && (!token || test) && (
                   <label>
                     <input
                       disabled={wait}
@@ -904,7 +928,7 @@ export function FollowUp({ lang, receipt, exit }: { lang: Lang; receipt: string;
           </>
         )}
         <button className="plain" onClick={exit}>
-          {t('الرئيسية', 'Home')}
+          {t('المبادرات', 'Initiatives')}
         </button>
       </div>
     </section>

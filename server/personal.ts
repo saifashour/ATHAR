@@ -53,7 +53,7 @@ const normal = (s: string) =>
     .toLowerCase();
 export function checkOutput(raw: any, request: InterviewRequest, route: Plan['units']): PersonalResponse {
   ensure(raw && typeof raw === 'object');
-  if (!request.followUp) {
+  if (!request.followUp && request.mode !== 'learning') {
     const question = checkedText(raw.question, 300);
     const suggestions = list(raw.suggestions, 3, 145);
     ensure(new Set(suggestions.map(normal)).size === 3);
@@ -61,6 +61,8 @@ export function checkOutput(raw: any, request: InterviewRequest, route: Plan['un
   }
   ensure(Array.isArray(raw.activities) && raw.activities.length === route.length);
   const prior = new Set(route.flatMap((u) => [u.before, u.after, u.decision].map((q) => normal(q.prompt))));
+  const uniqueTasks = new Set<string>();
+  const uniqueExamples = new Set<string>();
   const activities: Activity[] = route.map((u) => {
     const a = raw.activities.find((x: any) => x?.id === u.id);
     ensure(a && a.decision && index(a.decision.correct, 3));
@@ -70,13 +72,17 @@ export function checkOutput(raw: any, request: InterviewRequest, route: Plan['un
     prior.add(normal(prompt));
     const example = checkedText(a.example, 500);
     const action = checkedText(a.action, 350);
+    const task = checkedText(a.task, 350);
+    ensure(!uniqueTasks.has(normal(task)) && !uniqueExamples.has(normal(example)));
+    uniqueTasks.add(normal(task));
+    uniqueExamples.add(normal(example));
     ensure(!u.cards.some((c) => normal(c.text) === normal(example)) && normal(action) !== normal(u.action));
     return {
       id: u.id,
       example,
       action,
       reason: checkedText(a.reason, 260),
-      task: checkedText(a.task, 350),
+      task,
       decision: { prompt, options, correct: a.decision.correct },
       feedback: list(a.feedback, 3, 350),
       remedy: checkedText(a.remedy, 400),
@@ -121,7 +127,10 @@ export async function personalize(
     topic: plan.title,
     pace: r.pace,
     format: r.simple ? 'short steps' : 'standard',
-    preferences: plan.profile.map((q, i) => ({ question: q.prompt, selection: q.options[r.picks[i]].label })),
+    preferences: plan.profile.map((q, i) => ({
+      question: q.prompt,
+      selection: q.options[r.picks[i]].label,
+    })),
     situation: scrub(r.situation),
     ...(r.followUp
       ? { followUp: { question: scrub(r.followUp.question), reply: scrub(r.followUp.reply) } }
@@ -138,14 +147,27 @@ export async function personalize(
           }
         : undefined,
       check: u.before.prompt,
+      // Only the baseline rationale is sent. The new transfer task and key stay independent.
+      target: u.before.options[u.before.correct],
       answer: u.before.options[s.before[u.id]] ?? 'unsure',
-      support: s.before[u.id] === u.before.correct ? 'stretch' : s.before[u.id] === 3 ? 'unsure' : 'guided',
+      support:
+        s.before[u.id] === u.before.correct
+          ? 'stretch'
+          : s.before[u.id] === u.before.options.length
+            ? 'unsure'
+            : 'guided',
       referenceAction: u.action,
     })),
   };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const raw = await generate(context, r.lang, route.length, !!r.followUp, attempt === 1);
+      const raw = await generate(
+        context,
+        r.lang,
+        route.length,
+        r.mode === 'learning' || !!r.followUp,
+        attempt === 1,
+      );
       return checkOutput(raw, r, route);
     } catch (error) {
       if (!(error instanceof SyntaxError) && !(error instanceof InterviewError && error.status === 502))

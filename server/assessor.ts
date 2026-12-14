@@ -144,7 +144,7 @@ export function evaluator(lang: Lang, generate: Generator = clinicJson) {
     design: (incident: string) =>
       run(
         'Author',
-        'From this approved incident extract one observable source rule, exception, example and mistake. If absent, say what needs confirmation. Design exactly four distinct observable criteria with short 0/1/2 behavioral anchors. Create two independent matched open tasks testing all four with equally demanding neutral pressure questions. No solution cues, no numerical grades. Keep title under 90 characters and anchors under 160.',
+        'From this approved incident extract one observable source rule, exception, example and mistake. If absent, say what needs confirmation. Design exactly four distinct observable criteria with short 0/1/2 behavioral anchors. Design a self-paced digital initiative with an action-oriented title. Create two independent matched real-world application tasks testing all four, plus equally demanding neutral pressure questions for team use only. Use a new context for the second task. Do not frame the tasks as an interview. Do not publish the original transcript. No solution cues, no numerical grades. Keep title under 90 characters and anchors under 160.',
         { incident },
         blueSchema,
         blueprint,

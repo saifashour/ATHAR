@@ -1,3 +1,6 @@
+import { clinic } from '../clinic/client';
+import { followId } from '../learn/impact';
+import { parseDeepLink } from '../utils/atharLogic';
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import {
@@ -57,7 +60,7 @@ export interface FirestoreErrorInfo {
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
-  path: string | null
+  path: string | null,
 ): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -104,18 +107,21 @@ export function subscribeAtharCollections(
     onSessions: (items: LearnerSession[]) => void;
     onImpactChains: (items: ImpactChain[]) => void;
     onError: (err: Error) => void;
-  }
+  },
+  teamToken: string | null = null,
 ): () => void {
   const unsubscribers: Array<() => void> = [];
 
   const attach = <T extends { id: string; createdAt?: number }>(
     base: 'experiences' | 'initiatives' | 'sessions' | 'impactChains',
-    onData: (items: T[]) => void
+    onData: (items: T[]) => void,
   ) => {
     const colName = getCollectionName(base, testMode);
     const constraint =
       base === 'initiatives'
-        ? where('status', 'in', ['pending_review', 'published'])
+        ? teamToken
+          ? where('status', 'in', ['pending_review', 'published'])
+          : where('status', '==', 'published')
         : where('createdAt', '>', 0);
     const q = query(collection(db, colName), constraint, limit(100));
     const unsub = onSnapshot(
@@ -134,17 +140,86 @@ export function subscribeAtharCollections(
         } catch (wrapped) {
           callbacks.onError(wrapped as Error);
         }
-      }
+      },
     );
     unsubscribers.push(unsub);
   };
 
-  attach<Experience>('experiences', callbacks.onExperiences);
+  let generation = 0;
   attach<Initiative>('initiatives', callbacks.onInitiatives);
-  attach<LearnerSession>('sessions', callbacks.onSessions);
-  attach<ImpactChain>('impactChains', callbacks.onImpactChains);
-
+  if (teamToken) {
+    const opened = new Map<string, { encrypted: string; exp: Experience }>();
+    attach<Experience>('experiences', async (items) => {
+      const current = ++generation;
+      const ready: Experience[] = [];
+      for (const item of items) {
+        if (generation !== current) return;
+        const encrypted = (item.facts as { encrypted?: string })?.encrypted;
+        if (!encrypted) {
+          ready.push(item);
+          continue;
+        }
+        try {
+          const cached = opened.get(item.id);
+          const exp =
+            cached?.encrypted === encrypted
+              ? cached.exp
+              : await clinic<Experience>(
+                  'open-source',
+                  { test: testMode, id: item.id, encrypted },
+                  teamToken,
+                );
+          if (generation !== current) return;
+          opened.set(item.id, { encrypted, exp });
+          ready.push(exp);
+        } catch {
+          if (generation === current) callbacks.onError(new Error('Unable to open a private source'));
+        }
+      }
+      if (generation === current) callbacks.onExperiences(ready);
+    });
+    attach<LearnerSession>('sessions', callbacks.onSessions);
+    attach<ImpactChain>('impactChains', callbacks.onImpactChains);
+  } else {
+    // A private follow-up or referral only needs the exact documents named in the link.
+    const loadLinked = () => {
+      const current = ++generation;
+      const { initiativeId, refChainId } = parseDeepLink(location.search, location.hash);
+      const id = new URLSearchParams(location.hash.slice(1)).get('follow');
+      callbacks.onSessions([]);
+      callbacks.onImpactChains([]);
+      if (!initiativeId) return;
+      const linked = async <T extends { initiativeId: string }>(
+        base: 'sessions' | 'impactChains',
+        ids: string[],
+        dispatch: (items: T[]) => void,
+      ) => {
+        try {
+          const snaps = await Promise.all(
+            ids.map((key) => getDocFromServer(doc(db, getCollectionName(base, testMode), key))),
+          );
+          const data = snaps
+            .filter((s) => s.exists() && s.data()?.initiativeId === initiativeId)
+            .map((s) => ({ ...s.data(), id: s.id }) as unknown as T);
+          if (current === generation) dispatch(data);
+        } catch (error) {
+          if (current === generation) callbacks.onError(error as Error);
+        }
+      };
+      if (id && /^[A-Za-z0-9_-]{1,128}$/.test(id))
+        void linked('sessions', [id, followId(id)], callbacks.onSessions);
+      if (refChainId) void linked('impactChains', [refChainId], callbacks.onImpactChains);
+    };
+    loadLinked();
+    window.addEventListener('hashchange', loadLinked);
+    window.addEventListener('popstate', loadLinked);
+    unsubscribers.push(() => {
+      window.removeEventListener('hashchange', loadLinked);
+      window.removeEventListener('popstate', loadLinked);
+    });
+  }
   return () => {
+    ++generation;
     unsubscribers.forEach((u) => {
       try {
         u();
@@ -155,12 +230,21 @@ export function subscribeAtharCollections(
   };
 }
 
-export async function saveExperience(exp: Experience, testMode: boolean): Promise<Experience> {
+export async function saveExperience(
+  exp: Experience,
+  testMode: boolean,
+  teamToken: string,
+): Promise<Experience> {
   const clean = sanitizeExperienceForFirestore(exp);
   const colName = getCollectionName('experiences', testMode);
   const docPath = `${colName}/${clean.id}`;
   try {
-    await setDoc(doc(db, colName, clean.id), clean);
+    const packed = await clinic<Experience>(
+      'pack-source',
+      { test: testMode, experience: clean },
+      teamToken,
+    );
+    await setDoc(doc(db, colName, clean.id), packed);
     return clean;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, docPath);
@@ -194,7 +278,7 @@ export async function publishInitiative(id: string, testMode: boolean): Promise<
 
 export async function saveLearnerSession(
   session: LearnerSession,
-  testMode: boolean
+  testMode: boolean,
 ): Promise<LearnerSession> {
   const clean = sanitizeSessionForFirestore(session);
   const colName = getCollectionName('sessions', testMode);
@@ -207,10 +291,7 @@ export async function saveLearnerSession(
   }
 }
 
-export async function saveImpactChain(
-  chain: ImpactChain,
-  testMode: boolean
-): Promise<ImpactChain> {
+export async function saveImpactChain(chain: ImpactChain, testMode: boolean): Promise<ImpactChain> {
   const clean = sanitizeImpactChainForFirestore(chain);
   const colName = getCollectionName('impactChains', testMode);
   const docPath = `${colName}/${clean.id}`;

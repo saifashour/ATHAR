@@ -198,7 +198,7 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
     t('مدة المسار', 'Pace'),
     t('احتياجك', 'Your goal'),
     t('التشخيص', 'Diagnostic'),
-    t('مقابلة قصيرة', 'Interview'),
+    t('تخصيص', 'Personalise'),
     t('خطة التعلّم', 'Your path'),
     t('التدريب', 'Practice'),
     t('موقف جديد', 'Transfer'),
@@ -269,7 +269,9 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
       : []),
   ].join('. ');
   const meter =
-    phase === 'result' ? 100 : Math.round((100 * (step + (total ? index / total : 0))) / (steps.length - 1));
+    phase === 'result'
+      ? 100
+      : Math.round((100 * (step + (total ? index / total : 0))) / (steps.length - 1));
   const profileText = s.picks.map((p, i) => plan.profile[i].options[p].label).join(' · ');
   const follow =
     s.saved && field?.onSave && !testMode
@@ -298,7 +300,10 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
           'I faced … My role was … I took … The result was …',
         ),
         t('أنجزت … باستخدام … مما ساعد على …', 'Created … using … which helped …'),
-        t('مرحبًا، أنا … لفتني … هل يمكنكم …؟ شكرًا لكم.', 'Hello, I am … I noticed … Could you …? Thank you.'),
+        t(
+          'مرحبًا، أنا … لفتني … هل يمكنكم …؟ شكرًا لكم.',
+          'Hello, I am … I noticed … Could you …? Thank you.',
+        ),
       ][practice];
   const customHint =
     program?.scaffold ||
@@ -420,9 +425,12 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
           </h1>
           {program && (
             <small className="kicker">
-              {t('تدريب مولّد بالذكاء الاصطناعي حسب مقابلتك', 'AI practice tailored to your interview')}
+              {t(
+                'تدريب بالذكاء الاصطناعي حسب هدفك وأدائك',
+                'AI practice tailored to your goal and baseline',
+              )}
               {program.lang !== lang &&
-                t(' · الأنشطة الخاصة بلغة المقابلة', ' · Personal activities use your interview language')}
+                t(' · الأنشطة الخاصة بلغة التشخيص', ' · Personal activities use your diagnostic language')}
             </small>
           )}
           {phase === 'pace' && (
@@ -431,8 +439,8 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
               {interview && (
                 <p>
                   {t(
-                    'بعد التشخيص، يمكنك وصف موقفك والإجابة عن سؤال متابعة لننشئ مبادرة تناسبك.',
-                    'After the diagnostic, describe your situation and answer one follow-up to create your initiative.',
+                    'نحدّد أولوياتك من إجاباتك. بعد التشخيص، يمكنك تخصيص الأمثلة والتمارين بالذكاء الاصطناعي.',
+                    'Your answers set your priorities. After the diagnostic you can personalise examples and tasks with AI.',
                   )}
                 </p>
               )}
@@ -484,7 +492,8 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
               <div className="line">
                 <b>{t('مواقف أجبت عنها بشكل صحيح', 'Correct baseline responses')}</b>
                 <bdi>
-                  {plan.units.filter((u) => u.before.correct === s.before[u.id]).length} / {plan.units.length}
+                  {plan.units.filter((u) => u.before.correct === s.before[u.id]).length} /{' '}
+                  {plan.units.length}
                 </bdi>
               </div>
               <p>
@@ -521,7 +530,10 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
                 </p>
               )}
               <div className="line">
-                {nextButton(() => advance({ phase: 'learn', index: 0 }), t('ابدأ التدريب', 'Start practice'))}
+                {nextButton(
+                  () => advance({ phase: 'learn', index: 0 }),
+                  t('ابدأ التدريب', 'Start practice'),
+                )}
               </div>
             </>
           )}
@@ -655,7 +667,7 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
                       ? t('اعرض النتيجة', 'View results')
                       : phase === 'before' && !more
                         ? interview
-                          ? t('ابدأ المقابلة', 'Start interview')
+                          ? t('تخصيص التدريب', 'Tailor practice')
                           : t('اعرض مساري', 'Show my path')
                         : t('متابعة', 'Continue'),
                   choice === null,

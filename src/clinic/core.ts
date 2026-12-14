@@ -9,7 +9,14 @@ export type Blueprint = {
   criteria: Criterion[];
   scenarios: { task: string; pressure: string }[];
 };
-export type Listing = { id: string; title: string; lang: Lang; sourceId?: string; version: string };
+export type Listing = {
+  id: string;
+  title: string;
+  lang: Lang;
+  sourceId?: string;
+  version: string;
+  learning?: boolean;
+};
 export type Mark = {
   criterionId: number;
   score: number | null;

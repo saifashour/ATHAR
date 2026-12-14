@@ -1,3 +1,4 @@
+import {AudioLines, FileText, Headphones, Mic, Search, Sparkles} from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { I18nDict } from '../i18n.ts';
 import { atharApi } from '../services/api.ts';
@@ -5,6 +6,7 @@ import type { Experience, GapReport, Lang, RecordedClip, UploadedAudio } from '.
 import { formatTimer } from '../utils/atharLogic.ts';
 
 interface FieldInterviewStudioProps {
+  visible?:boolean;
   lang: Lang;
   t: I18nDict;
   authToken: string;
@@ -25,6 +27,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 export function FieldInterviewStudio({
+  visible=true,
   lang,
   t,
   authToken,
@@ -37,7 +40,7 @@ export function FieldInterviewStudio({
   const [metaName, setMetaName] = useState('');
   const [metaField, setMetaField] = useState('');
   const [metaLocation, setMetaLocation] = useState('');
-  const [metaPrivacy, setMetaPrivacy] = useState(false);
+  const [metaPrivacy, setMetaPrivacy] = useState(true);
 
   // Input methods
   const [inputMethod, setInputMethod] = useState<'record' | 'upload' | 'text'>('record');
@@ -75,6 +78,13 @@ export function FieldInterviewStudio({
   const [editRules, setEditRules] = useState('');
   const [approving, setApproving] = useState(false);
 
+  // A reset or logout must also invalidate in-flight media reads.
+  const captureId=useRef(0);
+  const urls=useRef(new Set<string>());
+  const discardMedia=()=>{
+    captureId.current++;
+    urls.current.forEach(url=>URL.revokeObjectURL(url));urls.current.clear();
+  };
   const cleanupHardware = () => {
     if (recTimerRef.current !== null) {
       window.clearInterval(recTimerRef.current);
@@ -100,6 +110,7 @@ export function FieldInterviewStudio({
 
   useEffect(() => {
     return () => {
+      discardMedia();
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         try {
           mediaRecorderRef.current.stop();
@@ -110,6 +121,16 @@ export function FieldInterviewStudio({
       cleanupHardware();
     };
   }, []);
+
+  const onScreen=useRef(visible);
+  useEffect(()=>{
+    onScreen.current=visible&&inputMethod==='record';
+    if (!visible && mediaRecorderRef.current && mediaRecorderRef.current.state!=='inactive') {
+      mediaRecorderRef.current.stop();
+      cleanupHardware();
+    }
+    return ()=>{onScreen.current=false;};
+  },[visible,inputMethod]);
 
   const startVisualizer = (stream: MediaStream) => {
     const canvas = canvasRef.current;
@@ -138,7 +159,7 @@ export function FieldInterviewStudio({
       let x = 4;
       for (let i = 0; i < dataArray.length; i++) {
         const barHeight = Math.max(4, (dataArray[i] / 255) * (canvas.height - 10));
-        ctx.fillStyle = i % 3 === 0 ? '#EAB308' : '#10B981';
+        ctx.fillStyle = i % 3 === 0 ? '#9c5816' : '#056654';
         ctx.fillRect(x, (canvas.height - barHeight) / 2, barWidth, barHeight);
         x += barWidth + 4;
       }
@@ -158,7 +179,9 @@ export function FieldInterviewStudio({
     }
 
     try {
+      const current=captureId.current;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if(!onScreen.current || current!==captureId.current||mediaStreamRef.current){stream.getTracks().forEach(t=>t.stop());return;}
       mediaStreamRef.current = stream;
       recChunksRef.current = [];
       recSecondsRef.current = 0;
@@ -177,10 +200,12 @@ export function FieldInterviewStudio({
       };
 
       mr.onstop = async () => {
+        if(current!==captureId.current)return;
         const finalMime = mr.mimeType || mimeType || 'audio/webm';
         const blob = new Blob(recChunksRef.current, { type: finalMime });
-        const url = URL.createObjectURL(blob);
         const base64 = await blobToBase64(blob);
+        if(current!==captureId.current)return;
+        const url=URL.createObjectURL(blob);urls.current.add(url);
         const durationLabel = formatTimer(recSecondsRef.current);
 
         setRecordedClips((prev) => [
@@ -203,6 +228,7 @@ export function FieldInterviewStudio({
         }
       }, 1000);
     } catch {
+      cleanupHardware();setRecState('idle');
       onToast(
         isAr
           ? 'يرجى السماح بصلاحية الميكروفون لبدء التسجيل.'
@@ -241,8 +267,10 @@ export function FieldInterviewStudio({
       onToast(isAr ? 'حجم الملف كبير جداً (الحد الأقصى 18MB).' : 'File too large (max 18MB).', 'warning');
       return;
     }
-    const url = URL.createObjectURL(file);
+    const current=captureId.current;
     const base64 = await blobToBase64(file);
+    if(current!==captureId.current)return;
+    const url=URL.createObjectURL(file);urls.current.add(url);
     setUploadedAudio({ name: file.name, url, mimeType: file.type || 'audio/mpeg', base64 });
     onToast(isAr ? 'تم رفع التسجيل الصوتي بنجاح' : 'Audio file ready for analysis', 'success');
   };
@@ -250,8 +278,10 @@ export function FieldInterviewStudio({
   const handleTextFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    const current=captureId.current;
     const reader = new FileReader();
     reader.onload = (e) => {
+      if(current!==captureId.current)return;
       setInterviewText(typeof e.target?.result === 'string' ? e.target.result : '');
       onToast(isAr ? 'تم استيراد النص بنجاح' : 'Text file imported', 'success');
     };
@@ -259,13 +289,15 @@ export function FieldInterviewStudio({
   };
 
   const resetStudio = () => {
+    discardMedia();
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       handleStopRecording();
     }
+    cleanupHardware();setRecState('idle');
     setMetaName('');
     setMetaField('');
     setMetaLocation('');
-    setMetaPrivacy(false);
+    setMetaPrivacy(true);
     setRecordedClips([]);
     setUploadedAudio(null);
     setInterviewText('');
@@ -392,14 +424,14 @@ export function FieldInterviewStudio({
       const finalExp: Experience = {
         ...draftExperience,
         title: editTitle.trim() || draftExperience.title,
-        transcript: editTranscript.trim() || draftExperience.transcript,
+        transcript: editTranscript.trim(),
         facts: {
           ...draftExperience.facts,
-          context: editContext.trim() || draftExperience.facts.context,
+          context: editContext.trim(),
         },
         tacitKnowledge: {
           ...draftExperience.tacitKnowledge,
-          goldenRules: rulesList.length > 0 ? rulesList : draftExperience.tacitKnowledge.goldenRules,
+          goldenRules: rulesList,
         },
       };
       await onApproveExperience(finalExp);
@@ -427,6 +459,7 @@ export function FieldInterviewStudio({
         </div>
         <button
           type="button"
+          disabled={detectingGaps||extracting||approving}
           onClick={resetStudio}
           className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-surface border border-emeraldBrand/25 hover:bg-surfaceLight text-emeraldBrand text-xs font-bold transition-all"
         >
@@ -434,7 +467,7 @@ export function FieldInterviewStudio({
         </button>
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
+      <div className="field-layout grid lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN */}
         <div className="lg:col-span-7 space-y-6">
           {/* Optional Interviewee Metadata */}
@@ -459,7 +492,8 @@ export function FieldInterviewStudio({
                 <input
                   id="metaName"
                   type="text"
-                  value={metaName}
+                  disabled={metaPrivacy}
+                  value={metaPrivacy?'':metaName}
                   onChange={(e) => setMetaName(e.target.value)}
                   className="w-full rounded-xl border border-emeraldBrand/20 bg-obsidian px-3 py-2 text-xs sm:text-sm text-inkLight focus:outline-none focus:border-emeraldBrand"
                 />
@@ -502,23 +536,23 @@ export function FieldInterviewStudio({
             >
               {(
                 [
-                  { id: 'record', icon: '🎙️', label: t.methodRecord },
-                  { id: 'upload', icon: '📁', label: t.methodUpload },
-                  { id: 'text', icon: '📝', label: t.methodText },
+                  { id: 'record', icon: Mic, label: t.methodRecord },
+                  { id: 'upload', icon: AudioLines, label: t.methodUpload },
+                  { id: 'text', icon: FileText, label: t.methodText },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   aria-pressed={inputMethod === tab.id}
-                  onClick={() => setInputMethod(tab.id)}
+                  onClick={() => {if(tab.id!==inputMethod)handleStopRecording();setInputMethod(tab.id)}}
                   className={
                     inputMethod === tab.id
                       ? 'py-2.5 px-2 rounded-2xl text-xs sm:text-sm font-extrabold bg-emeraldBrand text-obsidian shadow-glow transition-all flex items-center justify-center gap-1.5'
                       : 'py-2.5 px-2 rounded-2xl text-xs sm:text-sm font-semibold text-inkMuted hover:text-inkLight hover:bg-surfaceLight transition-all flex items-center justify-center gap-1.5'
                   }
                 >
-                  <span aria-hidden="true">{tab.icon}</span>
+                  <tab.icon size={18} aria-hidden="true" className="shrink-0"/>
                   <span>{tab.label}</span>
                 </button>
               ))}
@@ -552,7 +586,7 @@ export function FieldInterviewStudio({
                       {formatTimer(recSeconds)}
                     </div>
 
-                    <div className="w-full h-16 bg-surface rounded-2xl border border-emeraldBrand/15 overflow-hidden flex items-center justify-center px-2">
+                    <div aria-hidden="true" className="w-full h-16 bg-surface rounded-2xl border border-emeraldBrand/15 overflow-hidden flex items-center justify-center px-2">
                       <canvas
                         ref={canvasRef}
                         data-testid="audio-visualizer"
@@ -631,7 +665,7 @@ export function FieldInterviewStudio({
                     className="w-full border-2 border-dashed border-emeraldBrand/30 hover:border-emeraldBrand rounded-3xl p-8 text-center bg-obsidian/70 transition-all space-y-3"
                   >
                     <div className="w-12 h-12 mx-auto rounded-2xl bg-emeraldBrand/15 text-emeraldBrand flex items-center justify-center text-2xl">
-                      🎧
+                      <Headphones aria-hidden="true"/>
                     </div>
                     <div>
                       <p className="font-extrabold text-inkLight text-sm">{t.dropAudioTitle}</p>
@@ -724,7 +758,7 @@ export function FieldInterviewStudio({
                   onClick={handleDetectGaps}
                   className="py-3.5 px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-60 text-amber-300 border border-amber-500/40 font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center gap-2"
                 >
-                  <span aria-hidden="true">🔍</span>
+                  <Search size={18} aria-hidden="true"/>
                   <span className={detectingGaps ? 'animate-pulse' : ''}>
                     {detectingGaps
                       ? isAr
@@ -739,7 +773,7 @@ export function FieldInterviewStudio({
                   onClick={handleExtractKnowledge}
                   className="py-3.5 px-4 rounded-2xl bg-emeraldBrand hover:bg-emerald-400 disabled:opacity-60 text-obsidian font-extrabold text-xs sm:text-sm shadow-glow transition-all flex items-center justify-center gap-2"
                 >
-                  <span aria-hidden="true">✦</span>
+                  <Sparkles size={18} aria-hidden="true"/>
                   <span className={extracting ? 'animate-pulse' : ''}>
                     {extracting
                       ? isAr
@@ -960,6 +994,7 @@ export function FieldInterviewStudio({
                 )}
               </div>
 
+              <p className="text-sm text-inkMuted">{isAr?'راجع التفاصيل مع صاحب الخبرة وخذ موافقته. تُحفظ المقابلة مشفّرة للفريق، ويمكنك استخدام القواعد المعتمدة من «تصميم مبادرة تطبيقية».':'Review the details with the contributor and get permission. The team stores an encrypted interview. Use Design a lesson to work with approved rules.'}</p>
               <button
                 type="button"
                 disabled={approving}
