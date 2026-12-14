@@ -44,9 +44,9 @@ export function LearnHub({tab,navigate,sessions,
   const clinics=useCatalog(testMode,authToken,0,true)
   const published = initiatives.filter(i => i.status === 'published');
   const lesson = clinics.find(c => c.id === clinicId && c.learning);
-  // Old lesson links associated with a published initiative open its canonical journey.
-  const linked = lesson?.sourceId && published.find(i => i.id === lesson.sourceId);
-  const originalInit = initiatives.find(i => i.id === activeInitiativeId && (i.status === 'published' || canAccessExecutor)) || linked || null;
+  // Keep explicit lesson links working for approved open-response activities and in-progress learners.
+  // The public shelf lists the canonical initiative only when both share the same source.
+  const originalInit = initiatives.find(i => i.id === activeInitiativeId && (i.status === 'published' || canAccessExecutor)) || null;
   const lang = siteLang;
   if(returnKey)return <FollowUp lang={siteLang} receipt={returnKey} exit={onClosePlayer}/>
   if(originalInit?.status==='published'&&!testMode&&new URLSearchParams(location.hash.slice(1)).has('follow'))return <Follow lang={lang} sessions={sessions} initiativeId={originalInit.id} back={onClosePlayer} save={onSaveSession}/>;
