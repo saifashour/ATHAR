@@ -281,7 +281,7 @@ export function Room({ learning = false, id, title, test, token, lang, exit, alt
     </>
   );
   return (
-    <section className="ath clinic-shell">
+    <section className={learning ? "ath journey clinic-shell online-initiative" : "ath clinic-shell"} lang={lang} dir={ar ? "rtl" : "ltr"}>
       <div className="line">
         <button className="plain" onClick={exit}>
           {ar ? <ArrowRight /> : <ArrowLeft />}
@@ -292,8 +292,8 @@ export function Room({ learning = false, id, title, test, token, lang, exit, alt
           {t('إنهاء ومسح الجلسة', 'End and clear')}
         </button>
       </div>
-      <div className="clinic-frame">
-        <aside>
+      <div className={learning ? "online-frame" : "clinic-frame"}>
+        {!learning && <aside>
           <div className="clinic-tag">
             {learning ? <BookOpen /> : <MessagesSquare />}
             {learning
@@ -321,8 +321,13 @@ export function Room({ learning = false, id, title, test, token, lang, exit, alt
             <Clock3 />
             {d.minutes} {t('دقائق تقريبًا، خذ وقتك', 'min estimate, take your time')}
           </small>
-        </aside>
-        <div className="stack clinic-page">
+        </aside>}
+        <div className={learning ? "paper stack clinic-page" : "stack clinic-page"}>
+          {learning && <>
+            <div className="line"><strong className="kicker">{controls[step]}</strong><small>{step + 1} / {controls.length}</small></div>
+            <progress max={100} value={finish ? 100 : Math.round(100 * step / (controls.length - 1))} aria-label={t("التقدّم في المبادرة", "Initiative progress")} />
+            <small dir="auto">{titleText} · {d.minutes} {t("دقائق تقريبًا", "min estimate")}</small>
+          </>}
           <h1 tabIndex={-1} ref={heading}>
             {question}
           </h1>
