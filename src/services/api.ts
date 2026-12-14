@@ -34,7 +34,7 @@ async function apiFetch<T>(
 
 export const atharApi = {
   getAuthStatus(token: string | null) {
-    return apiFetch<{ configured: boolean; envConfigured: boolean; authenticated: boolean }>(
+    return apiFetch<{ configured: boolean; setupDisabled?: boolean; envConfigured: boolean; authenticated: boolean }>(
       '/api/auth/status',
       { method: 'GET', token }
     );

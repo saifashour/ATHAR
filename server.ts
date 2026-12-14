@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import { clinicRouter } from './server/clinic.ts';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -45,15 +46,15 @@ app.use(express.json({ limit: '25mb' }));
 
 // Simple in-memory rate limiter for public AI endpoints
 const publicRateMap = new Map<string, { count: number; resetAt: number }>();
-function checkPublicRateLimit(req: express.Request, res: express.Response): boolean {
-  const ip = req.ip || 'unknown';
+function checkPublicRateLimit(req: express.Request, res: express.Response, bucket = 'generation', max=30): boolean {
+  const ip = bucket+':'+(req.ip || 'unknown');
   const now = Date.now();
   const entry = publicRateMap.get(ip);
   if (!entry || now > entry.resetAt) {
     publicRateMap.set(ip, { count: 1, resetAt: now + 60_000 });
     return true;
   }
-  if (entry.count >= 30) {
+  if (entry.count >= max) {
     res.status(429).json({ error: 'Too many requests. Please try again in a moment.' });
     return false;
   }
@@ -110,11 +111,13 @@ app.get('/api/auth/status', (req, res) => {
   res.json({
     configured: isPasscodeConfigured(),
     envConfigured: isEnvPasscodeConfigured(),
+    setupDisabled: process.env.NODE_ENV === 'production',
     authenticated: verifySessionToken(token),
   });
 });
 
 app.post('/api/auth/setup', (req, res) => {
+  if (process.env.NODE_ENV==='production') {res.status(403).json({error:'Configure TEAM_ACCESS_CODE on the server.'});return;}
   const code = typeof req.body?.code === 'string' ? req.body.code : '';
   const result = claimInitialPasscode(code);
   if (!result.ok) {
@@ -125,7 +128,13 @@ app.post('/api/auth/setup', (req, res) => {
   res.json({ token, configured: true });
 });
 
+app.use('/api/clinic',(req,res,next)=>{
+  const generation=['/draft','/brief','/step'].includes(req.path);
+  if (generation ? checkPublicRateLimit(req,res,'clinic-model',60) :
+    checkPublicRateLimit(req,res,'clinic-data',300)) next();
+},clinicRouter());
 app.post('/api/auth/login', (req, res) => {
+  if(!checkPublicRateLimit(req,res,'sign-in',12))return;
   if (!isPasscodeConfigured()) {
     res.status(412).json({ error: 'Team access code has not been initialized yet.' });
     return;

@@ -3,6 +3,7 @@ import '@fontsource-variable/cairo';
 import '@fontsource-variable/inter';
 import './index.css';
 import './learn/learn.css';
+import './clinic/style.css';
 
 async function start() {
   const { default: App } =

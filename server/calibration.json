@@ -1,0 +1,14 @@
+[
+ {"id":"a1","lang":"ar","answer":"عملنا مشروع للفريق وكانت النتيجة ممتازة.","human":null},
+ {"id":"e1","lang":"en","answer":"We did a team project and the result was great.","human":null},
+ {"id":"a2","lang":"ar","answer":"قبل تسليم المشروع بساعة تكررت أسماء المسجلين. قارنت أرقام التسجيل بدل الأسماء لتشابهها، ثم طابقت القائمة مع سجل الحضور وتأكدت أن كل رقم ظهر مرة واحدة.","human":null},
+ {"id":"e2","lang":"en","answer":"An hour before handover the list had duplicates. I matched registration IDs because some names were identical. I checked the list against attendance and each ID appeared once.","human":null},
+ {"id":"a3","lang":"ar","answer":"راجعت الملف بنفسي لأن الوقت كان ضيق.","human":null},
+ {"id":"e3","lang":"en","answer":"I reviewed the file myself because we had little time.","human":null},
+ {"id":"a4","lang":"ar","answer":"ما بعرف، الصوت انقطع.","human":null},
+ {"id":"e4","lang":"en","answer":"I cannot answer. The audio cut out.","human":null},
+ {"id":"a5","lang":"ar","answer":"ما كان في وقت نجمع الفريق. بعتت لكل شخص مهمته برسالة بدل الاجتماع، والكل ردّ قبل الموعد باسمه والمهمة اللي أنجزها.","human":null},
+ {"id":"e5","lang":"en","answer":"We were short on time so I messaged each volunteer their task instead of holding a meeting. Everyone replied before the deadline with their name and completed task.","human":null},
+ {"id":"a6","lang":"ar","answer":"كنت مسؤول عن التنظيم. اشتغلنا كثير، ونسقنا بين بعض، وكان الفريق متعاونًا وأنجزنا المطلوب بشكل احترافي وكانت النتيجة ممتازة.","human":null},
+ {"id":"e6","lang":"en","answer":"I was in charge of coordination. Our team worked very hard, communicated a lot and collaborated closely. We delivered everything professionally with excellent results.","human":null}
+]

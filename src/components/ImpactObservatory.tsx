@@ -1,3 +1,4 @@
+import {ClinicReport} from '../clinic/Studio';
 import {summary,isFollow} from '../learn/impact';
 import {evidence} from '../learn/model';
 import { useState } from 'react';
@@ -7,6 +8,7 @@ import type { Experience, ImpactChain, Initiative, Lang, LearnerSession } from '
 import { buildLineageGraph } from '../utils/atharLogic.ts';
 
 interface ImpactObservatoryProps {
+  testMode:boolean;
   lang: Lang;
   t: I18nDict;
   canAccessExecutor: boolean;
@@ -19,7 +21,7 @@ interface ImpactObservatoryProps {
 }
 
 export function ImpactObservatory({
-  lang,
+  testMode,lang,
   t,
   canAccessExecutor,
   authToken,
@@ -76,6 +78,8 @@ export function ImpactObservatory({
 
   return (
     <section className="view-panel space-y-8">
+      {canAccessExecutor && authToken && <ClinicReport key={String(testMode)} lang={lang} token={authToken} test={testMode}/>}
+      <p>{tr('السجلات السابقة وتمارين الاختيار · مستقلة عن تقييم المقابلات','Legacy and choice exercises · separate from interview assessments')}</p>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <span className="text-xs font-bold uppercase tracking-wider text-emeraldBrand">
@@ -261,8 +265,8 @@ export function ImpactObservatory({
         </div>
       )}
 
-      {/* Real Impact Chains & Sessions */}
-      <div className="grid lg:grid-cols-2 gap-6">
+      {/* Only team members see legacy individual rows. */}
+      {canAccessExecutor&&<div className="grid lg:grid-cols-2 gap-6">
         <div className="bg-surface rounded-3xl p-6 border border-emeraldBrand/15 shadow-card space-y-4">
           <h3 className="font-extrabold text-inkLight text-sm">{t.chainsListTitle}</h3>
           <div className="space-y-3">
@@ -330,7 +334,7 @@ export function ImpactObservatory({
             )}
           </div>
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

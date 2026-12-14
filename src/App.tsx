@@ -1,3 +1,4 @@
+import {ClinicStudio} from './clinic/Studio';
 import {Header,type Tab} from './learn/Home';
 import {read,store} from './learn/model';
 import { useCallback, useEffect, useState } from 'react';
@@ -58,6 +59,17 @@ function AtharWorkspace() {
   // Lab & Player coordination
   const [autoResearchExpId, setAutoResearchExpId] = useState<string | null>(null);
   const [activeInitiativeId, setActiveInitiativeId] = useState<string | null>(null);
+  const [clinicId,setClinicId]=useState(()=>new URLSearchParams(location.search).get('clinic')||'');
+  const [returnKey,setReturnKey]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('return')||'');
+  const openClinic=(id:string)=>{
+    window.history.pushState(null,'',location.pathname+'?clinic='+encodeURIComponent(id));
+    setClinicId(id);setReturnKey('');setView('learn');window.scrollTo(0,0)
+  };
+  useEffect(()=>{
+    const sync=()=>{setClinicId(new URLSearchParams(location.search).get('clinic')||'');setReturnKey(new URLSearchParams(location.hash.slice(1)).get('return')||'')};
+    window.addEventListener('popstate',sync);
+    return()=>window.removeEventListener('popstate',sync)
+  },[]);
   const [activeRefChainId, setActiveRefChainId] = useState<string | null>(null);
 
   // Modals
@@ -169,6 +181,10 @@ function AtharWorkspace() {
     try {
       const status = await atharApi.getAuthStatus(authToken);
       setAuthConfigured(status.configured);
+      if(!status.configured&&status.setupDisabled){
+        showToast(lang==='ar'?'بوابة الفريق تحتاج ضبط TEAM_ACCESS_CODE على الخادم.':'Set TEAM_ACCESS_CODE on the server to enable the team portal.', 'warning')
+        return
+      }
     } catch {
       // keep current state
     }
@@ -200,6 +216,7 @@ function AtharWorkspace() {
 
   const handleLockPortal = async () => {
     const prevToken = authToken;
+    setClinicId('');setReturnKey('');
     setTestMode(false);
     setAuthToken(null);
     setPreviewAsLearner(false);
@@ -454,12 +471,14 @@ function AtharWorkspace() {
   };
 
   const handleOpenPlayer = (id: string) => {
+    setClinicId('');setReturnKey('');
     setActiveInitiativeId(id);
     setView('learn');
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleClosePlayer = () => {
+    setClinicId('');setReturnKey('');
     setActiveInitiativeId(null);
     setActiveRefChainId(null);
     window.scrollTo(0,0);
@@ -506,13 +525,14 @@ function AtharWorkspace() {
       />}
       <main id="main" tabIndex={-1} className={view==='learn'?'learner flex-1':'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9'}>
         {view === 'interview' && canAccessExecutor && authToken && (
+          <><ClinicStudio token={authToken} lang={lang} test={testMode} initiatives={initiatives} />
           <FieldInterviewStudio
             lang={lang}
             t={t}
             authToken={authToken}
             onApproveExperience={handleApproveExperience}
             onToast={showToast}
-          />
+          /></>
         )}
 
         {view === 'lab' && canAccessExecutor && authToken && (
@@ -534,7 +554,7 @@ function AtharWorkspace() {
         )}
 
         {view === 'learn' && (
-          <LearnHub sessions={sessions} tab={tab} navigate={navigate}
+          <LearnHub clinicId={clinicId} returnKey={returnKey} openClinic={openClinic} sessions={sessions} tab={tab} navigate={navigate}
             authToken={authToken}
             testMode={testMode}
             lang={lang}
@@ -556,7 +576,7 @@ function AtharWorkspace() {
         )}
 
         {view === 'observatory' && (
-          <ImpactObservatory
+          <ImpactObservatory testMode={testMode}
             lang={lang}
             t={t}
             canAccessExecutor={canAccessExecutor}

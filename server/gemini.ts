@@ -704,3 +704,17 @@ export async function generatePersonalStep(
   });
   return JSON.parse(response.text || '{}');
 }
+
+// Fresh calls per role. Never pass a conversation history or learner metadata to the judge.
+export function clinicModel() {
+  return process.env.GEMINI_CLINIC_MODEL?.trim() || process.env.GEMINI_PERSONAL_MODEL?.trim() || process.env.GEMINI_INITIATIVE_MODEL?.trim() || TRANSCRIBE_MODEL;
+}
+export async function clinicJson(instruction:string, payload:unknown, schema:Record<string,unknown>) {
+  const result=await getAiClient().models.generateContent({
+    model:clinicModel(),
+    contents:JSON.stringify(payload),
+    config:{systemInstruction:instruction,temperature:0,responseMimeType:'application/json',responseJsonSchema:schema,
+      httpOptions:{timeout:25000,retryOptions:{attempts:1}},maxOutputTokens:4096}
+  });
+  return JSON.parse(result.text||'');
+}

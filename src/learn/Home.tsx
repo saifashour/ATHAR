@@ -1,3 +1,4 @@
+import { Welcome, type Invitation } from '../clinic/Welcome';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -60,7 +61,7 @@ export function Header({
         <button
           className="brand"
           onClick={() => navigate('discover')}
-          aria-label={t('أثر، الرئيسية', 'ATHAR home')}
+          aria-label={t('أثر ATHAR الرئيسية', 'أثر ATHAR home')}
         >
           <img src="/athar.svg" alt="" width="49" height="49" />
           <span lang="ar">أثر</span>
@@ -116,6 +117,7 @@ export function Home({
   tab,
   navigate,
   open,
+  invite,
   remote = [],
   testMode = false,
 }: {
@@ -123,6 +125,7 @@ export function Home({
   tab: Tab;
   navigate: (t: Tab) => void;
   open: (id: string) => void;
+  invite?: Invitation;
   remote?: Card[];
   testMode?: boolean;
 }) {
@@ -149,6 +152,8 @@ export function Home({
       (tab === 'saved' ? saved.includes(c.id) : tab === 'learning' ? !!progress(c) : true) &&
       normalize(c.title + ' ' + c.intro).includes(normalize(query.trim())),
   );
+  const clinicResume =
+    invite && tab === 'learning' ? read<string>('athar:recentClinic:' + invite.test, '') : '';
   const discover = tab === 'discover';
   useEffect(() => {
     search('');
@@ -161,7 +166,8 @@ export function Home({
   const resume = all.find((c) => progress(c) && progress(c)?.phase !== 'result');
   return (
     <div className="ath bound home">
-      {discover && (
+      {discover && invite && <Welcome lang={lang} invite={invite} />}
+      {discover && !invite && (
         <section className="hero">
           <div className="lead">
             <div className="kicker">
@@ -221,6 +227,12 @@ export function Home({
         <span className="sr-only" role="status">
           {matches.length} {t('مبادرات', 'initiatives')}
         </span>
+        {clinicResume && invite && (
+          <button className="choice mb-5" onClick={() => invite.start(clinicResume)}>
+            <Play />
+            {t('افتح آخر مقابلة', 'Open last interview')}
+          </button>
+        )}
         <div className="shelf">
           {matches.map((c) => {
             const p = progress(c),
@@ -285,7 +297,7 @@ export function Home({
             );
           })}
         </div>
-        {!matches.length && (
+        {!matches.length && !clinicResume && (
           <div className="empty stack">
             <LibraryBig />
             <h3>

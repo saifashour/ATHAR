@@ -1,3 +1,5 @@
+import {Room,FollowUp} from '../clinic/Room';
+import {useCatalog} from '../clinic/client';
 import {Follow} from '../learn/Follow';
 import {Home,type Tab} from '../learn/Home';
 import {ids,catalog} from '../learn/catalog';
@@ -51,6 +53,7 @@ async function getInitiativeTranslation(init: Initiative, lang: Lang, testMode: 
 }
 
 interface LearnHubProps {
+  clinicId:string;returnKey:string;openClinic:(id:string)=>void;
   sessions:LearnerSession[];
   tab:Tab; navigate:(tab:Tab)=>void;
   lang: Lang;
@@ -73,7 +76,7 @@ interface LearnHubProps {
 export function LearnHub({tab,navigate,sessions,
   lang: siteLang,
   t: siteText,
-  canAccessExecutor,
+  clinicId,returnKey,openClinic,canAccessExecutor,
   authToken,
   testMode,
   initiatives,
@@ -87,6 +90,9 @@ export function LearnHub({tab,navigate,sessions,
   onSwitchToObservatory,
   onToast,
 }: LearnHubProps) {
+  const clinics=useCatalog(testMode,authToken)
+  const [baseOnly,setBaseOnly]=useState('')
+  useEffect(()=>setBaseOnly(''),[activeInitiativeId])
   const [classic, setClassic] = useState(false);
   const [selectedVersion, setSelectedVersion] = useState<{id: string; lang: Lang} | null>(null);
   const originalInit = initiatives.find(i => i.id === activeInitiativeId && (i.status==='published'||canAccessExecutor)) || null;
@@ -230,7 +236,15 @@ export function LearnHub({tab,navigate,sessions,
     }
   };
 
+  if(returnKey)return <FollowUp lang={siteLang} receipt={returnKey} exit={onClosePlayer}/>
   if(originalInit?.status==='published'&&!testMode&&new URLSearchParams(location.hash.slice(1)).has('follow'))return <Follow lang={lang} sessions={sessions} initiativeId={originalInit.id} back={onClosePlayer} save={onSaveSession}/>;
+  const linked=clinics.find(c=>c.sourceId&&c.sourceId===activeInitiativeId)
+  const chosen=clinicId||(linked&&baseOnly!==linked.id?linked.id:'')
+  if(chosen)return <Room key={chosen+testMode+Boolean(authToken)} id={chosen} title={clinics.find(c=>c.id===chosen)?.title} lang={siteLang} token={authToken} test={testMode} exit={onClosePlayer} alternative={()=>{
+    if(!clinicId&&linked)setBaseOnly(linked.id)
+    else {onClosePlayer();onOpenPlayer(ids[0])}
+  }}/>
+
   const localIndex=ids.indexOf(activeInitiativeId||'');
   if(localIndex>=0&&!originalInit)return <Journey key={localIndex} interview={{token:authToken}} plan={catalog(siteLang)[localIndex]} lang={siteLang} id={ids[localIndex]} onBack={onClosePlayer} testMode={testMode}/>;
   if (originalInit && !classic) return <AdaptiveJourney key={originalInit.id + ':' + lang + ':' + testMode} initiative={originalInit} lang={lang} token={authToken} testMode={testMode} refChainId={activeRefChainId} onSave={onSaveSession} onBack={() => {setSelectedVersion(null);onClosePlayer();}} onClassic={() => setClassic(true)} onPass={() => onOpenPassImpact(lang, activeInit || originalInit)} />;
@@ -488,7 +502,7 @@ export function LearnHub({tab,navigate,sessions,
     );
   }
 
-  return <Home key={String(testMode)} lang={siteLang} testMode={testMode} navigate={navigate} tab={tab} open={onOpenPlayer}
+  return <Home invite={{start:openClinic,share:onSwitchToInterview,list:clinics,test:testMode}} key={String(testMode)} lang={siteLang} testMode={testMode} navigate={navigate} tab={tab} open={onOpenPlayer}
     remote={published.map(i=>{
       const fixed=embedded(i,siteLang);
       return {id:i.id,parallel:!!embedded(i,'ar')&&!!embedded(i,'en'),title:fixed?.title||i.title,intro:fixed?.intro||i.communityNeedAddressed,lang:fixed?siteLang:i.lang};
