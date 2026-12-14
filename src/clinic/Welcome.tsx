@@ -27,7 +27,7 @@ export function Welcome({ lang, pick, resume }: { lang: Lang; pick: () => void; 
           <div className="clinic-tag">
             <BookOpen />
             {t('مبادرات إلكترونية', 'Online initiatives')} <i /> <Route />
-            {t('تعلّم تكيّفي', 'Adaptive learning')}
+            {t('مبادرات مخصّصة', 'Personalized initiatives')}
           </div>
           <h1>
             {t('من خبرة حقيقية', 'Real experience,')} <em>{t('لمهارة بتطبّقها', 'skills you can use')}</em>
@@ -46,7 +46,7 @@ export function Welcome({ lang, pick, resume }: { lang: Lang; pick: () => void; 
             {resume && (
               <button className="plain" onClick={resume}>
                 <BookOpen />
-                {t('أكمل تعلّمي', 'Resume learning')}
+                {t('أكمل مبادرتي', 'Resume initiative')}
               </button>
             )}
           </div>
