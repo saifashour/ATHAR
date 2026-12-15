@@ -26,6 +26,7 @@ type Props = {
   lang: Lang;
   testMode?: boolean;
   onBack: () => void;
+  openLesson?: () => void;
   interview?: { token: string | null };
   field?: {
     source: string[];
@@ -47,7 +48,7 @@ function fingerprint(plan: Plan) {
   for (const ch of JSON.stringify(plan)) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
   return String(hash);
 }
-export function Journey({ id, plan, lang, testMode = false, onBack, field, interview, fallback }: Props) {
+export function Journey({ id, plan, lang, testMode = false, onBack, field, interview, fallback, openLesson }: Props) {
   const ar = lang === 'ar',
     t = (a: string, b: string) => (ar ? a : b);
   const key =
@@ -294,6 +295,7 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
           t('إجابتي للمقابلة', 'My interview answer'),
           t('سطر من سيرتي الذاتية', 'My CV bullet'),
           t('رسالة طلب التدريب', 'My internship message'),
+          t('خطة اختبار مشروع التخرّج', 'My graduation project test plan'),
         ][practice]);
   const hint = field
     ? t('سأطبّق ... في ... وسأتأكد من النتيجة عبر ...', 'I will apply … in … and check the result by …')
@@ -306,6 +308,10 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
         t(
           'مرحبًا، أنا … لفتني … هل يمكنكم …؟ شكرًا لكم.',
           'Hello, I am … I noticed … Could you …? Thank you.',
+        ),
+        t(
+          'يواجه … مشكلة … تحقّقت منها عبر … خلال ٤٨ ساعة سأجرّب … باستخدام … وسأؤجّل … سأقارن … وإذا … فسأغيّر …',
+          '… struggles with … I checked this by … Within 48 hours I will test … using … I will defer … I will compare … If … I will change …',
         ),
       ][practice];
   const customHint =
@@ -445,6 +451,11 @@ export function Journey({ id, plan, lang, testMode = false, onBack, field, inter
               {program.lang !== lang &&
                 t(' · الأنشطة الخاصة بلغة التشخيص', ' · Personal activities use your diagnostic language')}
             </small>
+          )}
+          {openLesson && (phase === 'pace' || result) && (
+            <button className="plain" onClick={openLesson}>
+              {t('جرّب التحدّي المعتمد بإجابة مفتوحة', 'Try the approved open-response challenge')}
+            </button>
           )}
           {phase === 'pace' && (
             <>

@@ -11,7 +11,7 @@ project and Firestore rules. For production run `npm run build` and start
 
 For a standalone practice site run `npm run build:practice` and serve `dist-practice`
 over HTTPS. The full application remains in `dist`.
-The static entry includes three authored bilingual exercises with no Firestore,
+The static entry includes four authored bilingual exercises with no Firestore,
 team portal, Gemini or field reporting. Practice results stay in the current tab.
 
 ## Learners and team members
@@ -223,3 +223,16 @@ It is still important to clear shared devices. Production records use conditiona
 writes for completion and replies. Each deployment's data is independent of older
 SQLite files. Expired records are removed on database access. The server does not
 automatically move any earlier data or provision paid services.
+
+### Graduation project initiative
+
+Open `?initiative=capstone` for bilingual practice. The adaptive engine prioritizes gaps
+across user need, feasibility, prototype scope and evaluation. Practice scores and
+the 48-hour project brief stay in the learner's tab unless the learner downloads the brief.
+AI personalization is opt-in.
+
+In Team portal → Design a lesson → Review graduation project draft, the team can
+edit four scoring criteria and two matched tasks. Review these with the contributor
+before confirming permission. Loading the draft uses no model call and records no
+interview or approval. Once published, the matching language of the open-response
+challenge is available inside the same initiative and through its own lesson link.

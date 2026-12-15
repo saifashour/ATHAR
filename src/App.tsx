@@ -1,3 +1,4 @@
+import { ids as practiceIds } from './learn/catalog';
 import { Header, type Tab } from './learn/Home';
 import { read, store } from './learn/model';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
@@ -178,7 +179,7 @@ function AtharWorkspace() {
       }
       if (
         initiativeId &&
-        initiatives.some((i) => i.id === initiativeId && i.status === 'published') &&
+        (practiceIds.includes(initiativeId) || initiatives.some((i) => i.id === initiativeId && i.status === 'published')) &&
         activeInitiativeId !== initiativeId
       ) {
         setActiveInitiativeId(initiativeId);

@@ -1,3 +1,4 @@
+import { capstone } from './capstone';
 import type { Lang } from '../types';
 import type { Plan, Question, Unit } from './model';
 import { validatePlan } from '../utils/adaptiveEngine.js';
@@ -57,7 +58,7 @@ function pack(
     4,
   ) as Plan;
 }
-export const ids = ['interview', 'cv', 'outreach'];
+export const ids = ['interview', 'cv', 'outreach', 'capstone'];
 export function catalog(lang: Lang) {
   const ar = lang === 'ar';
   return [
@@ -334,5 +335,6 @@ export function catalog(lang: Lang) {
             ],
           ],
         ),
+    pack(lang, ...capstone(lang)),
   ];
 }

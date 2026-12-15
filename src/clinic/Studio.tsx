@@ -43,6 +43,21 @@ export function ClinicStudio({
     link('');
     fail(false);
   }, [test, lang]);
+  async function reviewCapstone() {
+    busy(true);
+    fail(false);
+    try {
+      const proposal = await clinic<Blueprint>('capstone-review', { lang, test }, token);
+      link('capstone');
+      set([proposal.source, proposal.mistake, proposal.example, proposal.exception].join('\n'));
+      publish(undefined);
+      change(proposal);
+    } catch {
+      fail(true);
+    } finally {
+      busy(false);
+    }
+  }
   async function submit() {
     busy(true);
     fail(false);
@@ -112,6 +127,18 @@ export function ClinicStudio({
       <fieldset className="stack" disabled={waiting}>
         {!draft ? (
           <>
+            {!text && !source && (
+              <div className="clinic-note stack">
+                <b>{t('مشروع تخرّج يحلّ مشكلة حقيقية', 'A graduation project that solves a real problem')}</b>
+                <span>{t(
+                  'مسودة منقّحة بانتظار مراجعة صاحب الخبرة. فتحها لا ينشرها ولا يرسلها إلى Gemini.',
+                  'Redacted draft for contributor review. Opening it does not publish or send it to Gemini.',
+                )}</span>
+                <button type="button" className="plain" onClick={reviewCapstone}>
+                  {t('راجع مسودة مشروع التخرّج', 'Review graduation project draft')}
+                </button>
+              </div>
+            )}
             <label>
               {t(
                 'ابدأ بخبرة معتمدة أو مبادرة منشورة (اختياري)',
@@ -136,6 +163,9 @@ export function ClinicStudio({
                 }}
               >
                 <option value="">{t('مبادرة مستقلة', 'Standalone initiative')}</option>
+                {source === 'capstone' && (
+                  <option value="capstone">{t('مسودة مشروع التخرّج', 'Graduation project draft')}</option>
+                )}
                 {experiences.length > 0 && (
                   <optgroup label={t('المقابلات المعتمدة', 'Approved field interviews')}>
                     {experiences.map((x) => (

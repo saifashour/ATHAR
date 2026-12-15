@@ -1,5 +1,6 @@
 import { randomBytes, createHash, randomInt } from 'node:crypto';
 import { privateDatabase, seal, unseal } from './clinic-storage.ts';
+import { capstoneDraft } from './capstone.ts';
 import { releaseId } from './revision.ts';
 import { Router, type RequestHandler } from 'express';
 import { verifySessionToken, extractBearerToken } from './auth.ts';
@@ -170,6 +171,7 @@ export function clinicRouter(generate?: Generator, now = Date.now) {
               .map(({ book, test, ...item }) => item),
           );
         }
+        if (op === 'capstone-review') return reply(capstoneDraft(lang));
         if (op === 'draft') return reply(await ai.design(learnerText(b.incident, 4800)));
         if (op === 'approve') {
           check(b.approved === true);

@@ -64,6 +64,7 @@ export function TeamInterviews({ token, lang, test, initiatives, experiences, ch
       <div hidden={tool !== 'field'}>{children(tool === 'field')}</div>
       {tool === 'design' && (
         <ClinicStudio
+          key={lang + ':' + test}
           token={token}
           lang={lang}
           test={test}

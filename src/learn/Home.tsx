@@ -213,7 +213,7 @@ export function Home({
         <div className="shelf">
           {matches.map((c) => {
             const p = progress(c),
-              idx = c.local ? ids.indexOf(c.id) : 3;
+              idx = c.id === 'capstone' ? 4 : c.local ? ids.indexOf(c.id) : 3;
             const marked = saved.includes(c.id);
             return (
               <article className={'ticket color' + idx} key={c.id}>
@@ -334,6 +334,7 @@ export function Home({
                       t('أستعد لمقابلة', 'Prepare for an interview'),
                       t('أطوّر سيرتي الذاتية', 'Improve my CV'),
                       t('أطلب فرصة تدريب', 'Ask for an internship'),
+                      t('أختبر فكرة مشروع تخرّجي', 'Test my graduation project idea'),
                     ][ids.indexOf(c.id)]
                   : c.title}
               </span>
