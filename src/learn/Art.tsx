@@ -1,10 +1,11 @@
 export function Art({ index }: { index: number }) {
-  const i = index % 4;
+  const i = index % 5;
   const [ink, color, soft, extra] = [
     ['#093e36', '#1a907e', '#b7e1d3', '#ffba5f'],
     ['#4f3825', '#e7884b', '#fad3aa', '#327063'],
     ['#093e36', '#277566', '#bcdcc7', '#ffba4c'],
     ['#093e36', '#146859', '#f6d6a3', '#d28426'],
+    ['#123f47', '#147b76', '#b3dcd9', '#f7b34d'],
   ][i];
   return (
     <svg
@@ -30,7 +31,24 @@ export function Art({ index }: { index: number }) {
       <g fill={extra} stroke="none">
         <path d="M81 33q2 13 13 14-11 2-13 14-2-12-13-14 11-1 13-14M282 91q2 12 12 13-10 2-12 13-2-11-12-13 10-1 12-13M239 12l3 7 7 2-7 3-3 8-3-8-6-3 6-2Z" />
       </g>
-      {i === 3 ? (
+      {i === 4 ? (
+        <g>
+          <g transform="rotate(-8 177 83)">
+            <rect x="112" y="42" width="137" height="86" rx="5" fill={color} />
+            <rect x="107" y="36" width="137" height="86" rx="5" fill="#fffdf3" />
+            <path d="M121 53h39m-39 8h25M121 77h19v25h-19zM130 77v25m-9-13h19m-18 20h51" />
+            <path d="M165 108h62M196 57v52" strokeDasharray="4 5" stroke={color} />
+            <path d="m170 77 25-14 25 14v22l-25 13-25-13Z" fill={soft} />
+            <path d="m170 77 25 14 25-14-25-14Z" fill={extra} />
+            <path d="M195 91v21" />
+          </g>
+          <path d="M177 44v-5a17 17 0 1 1 24 0v5Z" fill={extra} />
+          <path d="M180 45v6h18v-6m-15 11h12m-6-12V33l-5-6m5 6 5-6m-30 0h-5m54 0h6m-51-14-5-5m46 5 5-5" />
+          <path d="m216 117 40-52 11 8-40 52-16 7Z" fill={extra} />
+          <path d="m216 117 11 8-16 7Z" fill="#fff" />
+          <path d="m251 72 11 8" />
+        </g>
+      ) : i === 3 ? (
         <g>
           <path d="M103 107h154v12q-3 9-17 9H120q-15 0-17-9Z" fill={color} />
           <rect x="113" y="33" width="134" height="78" rx="6" fill="#fffdfa" />

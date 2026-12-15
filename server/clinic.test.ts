@@ -398,3 +398,24 @@ test('field recordings are sealed before storage and cannot be opened under anot
     else process.env.ATHAR_SOURCE_KEY = old;
   }
 });
+
+test('capstone review stays team-only and requires separate publication consent', async () => {
+  await runFixture(async (call, _tick, events) => {
+    await call('capstone-review', {}, false, 403);
+    await call('learn/capstone-review', {}, false, 403);
+    for (const lang of ['ar', 'en']) {
+      const draft = await call('capstone-review', { lang }, true);
+      assert.deepEqual(blueprint(draft), draft);
+      assert.match(draft.title, lang === 'ar' ? /مشروع/ : /graduation/);
+      const spec = { lang, sourceId: 'capstone', book: draft, publishLesson: true, test: true };
+      await call('approve', spec, true, 400);
+      const published = await call('approve', { ...spec, approved: true }, true);
+      assert.equal(published.sourceId, 'capstone');
+      assert.equal(published.lang, lang);
+      assert.equal(published.learning, true);
+    }
+    assert.deepEqual(await call('learn/catalog'), []);
+    assert.equal((await call('learn/catalog', { test: true }, true)).length, 2);
+    assert.equal(events.length, 0);
+  });
+});

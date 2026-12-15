@@ -34,6 +34,10 @@ export function Interview({ id, plan, progress, lang, sample, testMode, token, f
           'أريد إبراز تجربتي في تنظيم الأنشطة لوظيفة تنسيق فعاليات.',
           'I want to use my club experience to apply for an events role.',
         ),
+        capstone: t(
+          'لدينا أسبوع لاختبار فكرة مشروع تخرّج مع ورشة محلية، ولا نعرف أي جزء نبني أولًا.',
+          'We have a week to test a graduation project with a local workshop. What should we build first?',
+        ),
         outreach: t(
           'أريد التواصل مع شركة محلية للتدريب في التسويق ولا أعرف أحدًا فيها.',
           'I want a marketing placement at a local company where I know nobody.',

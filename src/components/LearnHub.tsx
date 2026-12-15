@@ -52,18 +52,23 @@ export function LearnHub({tab,navigate,sessions,
   if(originalInit?.status==='published'&&!testMode&&new URLSearchParams(location.hash.slice(1)).has('follow'))return <Follow lang={lang} sessions={sessions} initiativeId={originalInit.id} back={onClosePlayer} save={onSaveSession}/>;
   if(lesson && !originalInit)return <Room key={lesson.id+testMode+Boolean(authToken)} learning id={lesson.id} title={lesson.title} lang={siteLang} token={authToken} test={testMode} exit={onClosePlayer} alternative={()=>{
     onClosePlayer();
-    if(lesson.sourceId&&published.some(i=>i.id===lesson.sourceId))onOpenPlayer(lesson.sourceId);
+    if(lesson.sourceId&&(ids.includes(lesson.sourceId)||published.some(i=>i.id===lesson.sourceId)))onOpenPlayer(lesson.sourceId);
   }}/>
 
   const localIndex=ids.indexOf(activeInitiativeId||'');
-  if(localIndex>=0&&!originalInit)return <Journey key={localIndex} interview={{token:authToken}} plan={catalog(siteLang)[localIndex]} lang={siteLang} id={ids[localIndex]} onBack={onClosePlayer} testMode={testMode}/>;
+  if(localIndex>=0&&!originalInit) {
+    const linked = clinics.find(c => c.learning && c.sourceId === activeInitiativeId && c.lang === lang);
+    return <Journey key={localIndex} interview={{token:authToken}} plan={catalog(siteLang)[localIndex]}
+      lang={siteLang} id={ids[localIndex]} onBack={onClosePlayer} testMode={testMode}
+      openLesson={linked ? () => { onClosePlayer(); openClinic(linked.id); } : undefined}/>;
+  }
   if (originalInit) return <AdaptiveJourney
     key={originalInit.id + ':' + lang + ':' + testMode}
     initiative={originalInit} lang={lang} token={authToken} testMode={testMode}
     refChainId={activeRefChainId} onSave={onSaveSession} onBack={onClosePlayer}
     onPass={() => onOpenPassImpact(lang, originalInit)} />;
 
-  return <Home invite={{start:openClinic,list:clinics.filter(c=>!c.sourceId||!published.some(i=>i.id===c.sourceId)),test:testMode}} key={String(testMode)} lang={siteLang} testMode={testMode} navigate={navigate} tab={tab} open={onOpenPlayer}
+  return <Home invite={{start:openClinic,list:clinics.filter(c=>!c.sourceId||(!ids.includes(c.sourceId)&&!published.some(i=>i.id===c.sourceId))),test:testMode}} key={String(testMode)} lang={siteLang} testMode={testMode} navigate={navigate} tab={tab} open={onOpenPlayer}
     remote={published.map(i=>{
       const resolved=resolveBlueprint(i,siteLang);
       const fixed=resolved?.plan;
